@@ -19,6 +19,7 @@
 
 // THIS USERSCRIPT IS NO LONGER AVAILABLE ON GREASYFORK - I REUPLOADED IT HERE AND REDIRECTED THE RAW URLS TO THIS GITHUB REPO. THE ORIGINAL AUTHOR IS CREDITED IN THE METADATA.
 // ORIGINAL LINK: https://greasyfork.org/en/scripts/569920-imdb-watch-download-subtitles/versions
+// CAN BE FOUND AT: https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
 
 // WHAT THE FORK CHANGES:
 // Updates the download domain, reorganizes the TMDB watch sources, and reworks subtitles so each user
