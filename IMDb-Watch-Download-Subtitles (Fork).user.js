@@ -13,8 +13,8 @@
 // @connect      sub.wyzie.io
 // @homepageURL  https://github.com/Myst1cX/IMDb-Watch-Download-Subtitles
 // @supportURL   https://github.com/Myst1cX/IMDb-Watch-Download-Subtitles/issues
-// @updateURL    https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles.user.js
-// @downloadURL  https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles.user.js
+// @updateURL    https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Fork).user.js
+// @downloadURL  https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Fork).user.js
 // ==/UserScript==
 
 // THIS USERSCRIPT IS NO LONGER AVAILABLE ON GREASYFORK - I REUPLOADED IT HERE AND REDIRECTED THE RAW URLS TO THIS GITHUB REPO. THE ORIGINAL AUTHOR IS CREDITED IN THE METADATA.
