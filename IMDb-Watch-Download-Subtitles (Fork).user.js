@@ -24,7 +24,7 @@
 // Updates the download domain, reorganizes the TMDB watch sources, and reworks subtitles so each user
 // supplies their own Wyzie key and sees what went wrong when a search or download fails.
 // a. The movie and episode Download buttons now point to dl.vidsrc.party instead of dl.vidsrc.vip.
-// b. API (vaplayer.ru, VidAPI), Up (vidup.to) and Vidy (vidy.st) are added as watch sources, listed after Src, Rock and Fast.
+// b. API (vaplayer.ru, VidAPI aka StreamIMDB source), Up (vidup.to) and Vidy (vidy.st) are added as watch sources, listed after Src, Rock and Fast.
 // c. Easy, King, Ify and Plus are kept in the code but moved under a collapsed "Discontinued" toggle,
 //    where they appear faded and struck through.
 // d. The built-in Wyzie key is gone. The Subs menu asks for the user's own key, links to Wyzie's key
