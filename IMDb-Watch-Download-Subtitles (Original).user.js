@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         IMDb Watch, Download & Subtitles
+// @name         IMDb Watch, Download & Subtitles (Original)
 // @namespace    https://www.imdb.com/
-// @version      3.0.fork
+// @version      3.0.original
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
-// @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
+// @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX
 // @license      MIT
 // @match        *://*.imdb.com/title/*
 // @grant        GM_xmlhttpRequest
@@ -11,8 +11,8 @@
 // @connect      sub.wyzie.io
 // @homepageURL  https://github.com/Myst1cX/IMDb-Watch-Download-Subtitles
 // @supportURL   https://github.com/Myst1cX/IMDb-Watch-Download-Subtitles/issues
-// @updateURL    https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles.user.js
-// @downloadURL  https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles.user.js
+// @updateURL    https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
+// @downloadURL  https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
 // ==/UserScript==
 
 // THIS USERSCRIPT IS NO LONGER AVAILABLE ON GREASYFORK - I REUPLOADED IT HERE AND REDIRECTED THE RAW URLS TO THIS GITHUB REPO. THE ORIGINAL AUTHOR IS CREDITED IN THE METADATA.
