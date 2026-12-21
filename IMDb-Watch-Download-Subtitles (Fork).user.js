@@ -37,6 +37,9 @@
 //    A failed subtitle download shows an alert rather than saving the reply as a subtitle file.
 // f. Movie and episode pages now share one subtitle menu, which shows "Loading...", stays open when
 //    clicked inside, and does not send a second movie search while one is still loading.
+// g. An episode's own page (/title/tt…/ of a TV episode) now behaves like the episodes list: the series id,
+//    season and episode are read from the page (its /episodes link and S#.E# label), so all Watch sources,
+//    Download and Subs use the series.
 
 (function () {
   'use strict';
@@ -71,6 +74,40 @@
     if (m) return { s: defSeason, e: +m[1] };
     return { s: defSeason, e: Array.from(card.parentNode.children).indexOf(card) + 1 };
   }
+  // EPISODE-INFO-START
+  // On an episode's own page the IMDb id in the URL is the episode's. The series id is taken from the page's
+  // /title/<series>/episodes link (the same link the original script's episode guide relies on), and the
+  // season and episode from the "S2.E4" label (the same pattern parseEpisode uses on the episodes list).
+  let episodeWarned = false;
+  // Shown once per page when an episode page could not be fully read, so you know which part to fix.
+  function warnEpisode(missing) {
+    if (episodeWarned) return;
+    episodeWarned = true;
+    const msg = `[IMDb Fork] Episode page: ${missing}. Showing movie links instead.`;
+    console.warn(msg, location.href);
+    const badge = document.createElement('div');
+    badge.textContent = `⚠ ${msg} (click to dismiss)`;
+    badge.style.cssText = 'position: fixed; bottom: 10px; left: 10px; max-width: 360px; padding: 8px 10px; background: #b91c1c; color: #fff; font: bold 12px Arial; border-radius: 6px; z-index: 10005; cursor: pointer;';
+    badge.onclick = () => badge.remove();
+    document.body.appendChild(badge);
+  }
+  function getEpisodePageInfo() {
+    const pageId = getImdbId();
+    let seriesId = null;
+    for (const a of document.querySelectorAll('a[href*="/episodes"]')) {
+      const m = (a.getAttribute('href') || '').match(/\/title\/(tt\d+)\/episodes/);
+      if (m && m[1] !== pageId) { seriesId = m[1]; break; }
+    }
+    if (!seriesId) {
+      // Diagnostic only (does not change behaviour): the title says episode but no series link was found.
+      if (/TV Episode/i.test(getTitleText())) warnEpisode('no /title/<series>/episodes link found');
+      return null;
+    }
+    const m = document.body.innerText.match(/S(\d+)\.E(\d+)/i);
+    if (!m) { warnEpisode('series link found but no S#.E# label in the page text'); return null; }
+    return { seriesId, s: +m[1], e: +m[2] };
+  }
+  // EPISODE-INFO-END
   const tmdbCache = new Map();
   function getTmdbInfo(imdbId) {
     if (!tmdbCache.has(imdbId)) {
@@ -535,9 +572,10 @@
     if (!imdbId) return;
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; bottom: 10px; right: 10px; z-index: 10003; font-family: Arial;';
+    const ep = getEpisodePageInfo();
     const dd = makePlayerDropdown('position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 10004;');
     PLAYERS_IMDB.forEach(p => dd.appendChild(
-      createPlayerBtn(p.name, p.color, p.textColor, p.movie(imdbId))
+      createPlayerBtn(p.name, p.color, p.textColor, ep ? p.tv(ep.seriesId, ep.s, ep.e) : p.movie(imdbId))
     ));
     const btn = document.createElement('button');
     btn.id = 'watch-main-btn';
@@ -551,9 +589,13 @@
     container.appendChild(dd);
     container.appendChild(btn);
     document.body.appendChild(container);
-    getTmdbInfo(imdbId).then(info => {
-      if (!info || info.type !== 'movie') return;
-      appendTmdbPlayers(dd, p => p.movie(info.id));
+    getTmdbInfo(ep ? ep.seriesId : imdbId).then(info => {
+      if (!info) return;
+      if (ep) {
+        if (info.type === 'tv') appendTmdbPlayers(dd, p => p.tv(info.id, ep.s, ep.e));
+      } else if (info.type === 'movie') {
+        appendTmdbPlayers(dd, p => p.movie(info.id));
+      }
     });
   }
   function addMovieDownloadButton() {
@@ -563,7 +605,10 @@
     const btn = document.createElement('a');
     btn.id = 'vf-dl-main-btn';
     btn.textContent = 'Download';
-    btn.href = `https://dl.vidsrc.party/movie/${imdbId}`;
+    const ep = getEpisodePageInfo();
+    btn.href = ep
+      ? `https://dl.vidsrc.party/tv/${ep.seriesId}/${ep.s}/${ep.e}`
+      : `https://dl.vidsrc.party/movie/${imdbId}`;
     btn.target = '_blank';
     Object.assign(btn.style, {
       fontFamily: 'Arial', position: 'fixed', bottom: '60px', right: '10px',
@@ -602,7 +647,10 @@
     btn.onclick = e => {
       e.stopPropagation();
       dd.style.display = dd.style.display === 'grid' ? 'none' : 'grid';
-      if (dd.style.display === 'grid' && !dd.dataset.state) renderSubs(dd, imdbId);
+      if (dd.style.display === 'grid' && !dd.dataset.state) {
+        const ep = getEpisodePageInfo();
+        if (ep) renderSubs(dd, ep.seriesId, ep.s, ep.e); else renderSubs(dd, imdbId);
+      }
     };
     dd.addEventListener('click', ev => ev.stopPropagation());
     document.addEventListener('click', ev => {
