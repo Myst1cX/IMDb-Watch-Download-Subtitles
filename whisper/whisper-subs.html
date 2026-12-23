@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"> 
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -82,7 +82,7 @@ const LANGUAGES = Object.fromEntries([
   ['bo', 'Tibetan'], ['tk', 'Turkmen'], ['uk', 'Ukrainian'], ['ur', 'Urdu'], ['uz', 'Uzbek'],
   ['vi', 'Vietnamese'], ['cy', 'Welsh'], ['yi', 'Yiddish'], ['yo', 'Yoruba']
 ]);
-$('language').add(new Option('Detect automatically', 'auto'));
+$('language').add(new Option('Choose language', ''));
 for (const [code, name] of Object.entries(LANGUAGES)) $('language').add(new Option(name, code));
 // Language tags used in media files (three letters) mapped to Whisper codes.
 const TAGS = Object.fromEntries(('eng:en slv:sl hrv:hr scr:hr srp:sr scc:sr ger:de deu:de ita:it fre:fr fra:fr spa:es por:pt dut:nl nld:nl ' +
@@ -115,7 +115,7 @@ $('cancel').onclick = () => abort?.(new Error('Cancelled.'));
 function applyTrackLanguage() {
   const tag = tracks[Number($('track').value)]?.lang;
   const code = TAGS[tag] || (LANGUAGES[tag] ? tag : '');
-  $('language').value = code || 'auto';
+  $('language').value = code;
   $('language').disabled = !!code;
   $('unlock').hidden = !code;
   syncOutput();
@@ -135,9 +135,9 @@ function syncOutput() {
   const source = $('language').value;
   const chosen = $('output').value;
   const options = [new Option('Same as spoken', 'transcribe')];
-  const auto = source === 'auto'; // not known until the audio has been heard
+  const unset = !source; // keep every choice until the spoken language is picked
   if (source !== 'en') options.push(new Option('English', 'translate'));
-  if (auto || NLLB[source]) {
+  if (unset || NLLB[source]) {
     for (const code of Object.keys(LANGUAGES)) {
       if (code !== 'en' && code !== source && NLLB[code]) options.push(new Option(`${LANGUAGES[code]} (extra model)`, code));
     }
@@ -455,35 +455,6 @@ function whisperMain() {
     return scores;
   }
 
-  // Whisper's own guess: one decoding step, comparing only the language tokens.
-  async function languageScores(audio) {
-    const { input_features } = await transcriber.processor(audio);
-    const config = transcriber.model.generation_config;
-    const decoder_input_ids = new Tensor('int64', BigInt64Array.from([BigInt(config.decoder_start_token_id)]), [1, 1]);
-    const { logits } = await transcriber.model({ input_features, decoder_input_ids });
-    const found = Object.entries(config.lang_to_id).map(([token, id]) => [token.slice(2, -2), logits.data[id]]);
-    const top = Math.max(...found.map(([, v]) => v));
-    const sum = found.reduce((n, [, v]) => n + Math.exp(v - top), 0);
-    return found.map(([code, v]) => [code, Math.exp(v - top) / sum]);
-  }
-
-  // Listens to up to three stretches of speech and adds up the guesses.
-  async function detectLanguage(audio) {
-    let windows = [];
-    if (vad) windows = speechWindows(await speechScores(audio), audio.length);
-    else for (let from = 0; from < audio.length; from += 30 * RATE) {
-      const to = Math.min(audio.length, from + 30 * RATE);
-      if (audio.subarray(from, to).some(v => Math.abs(v) > 0.02)) windows.push([from, to]);
-    }
-    // Very short windows are poor evidence, so use them only if there is nothing longer.
-    const long = windows.filter(([from, to]) => to - from >= 5 * RATE);
-    const totals = {};
-    for (const [from, to] of (long.length ? long : windows).slice(0, 3)) {
-      for (const [code, p] of await languageScores(audio.subarray(from, to))) totals[code] = (totals[code] || 0) + p;
-    }
-    return Object.entries(totals).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  }
-
   // Turns the scores into as few windows of up to 30 s as possible, cut at pauses. Sample positions.
   function speechWindows(scores, length) {
     const perSecond = RATE / FRAME;
@@ -545,7 +516,6 @@ function whisperMain() {
       }
       const pcm = new Int16Array(data.bytes.buffer, data.bytes.byteOffset, data.bytes.byteLength >> 1);
       const audio = Float32Array.from(pcm, v => v / 32768);
-      if (data.detect) return postMessage({ language: await detectLanguage(audio) });
       const options = { return_timestamps: true, language: data.language, task: data.task };
       let chunks = [];
       if (vad) {
@@ -626,9 +596,10 @@ function time(seconds) {
 $('go').onclick = async () => {
   const file = $('file').files[0];
   if (!file) return say('Choose a file.');
+  if (!$('language').value) return say('Choose the language spoken.');
   say('');
   const target = $('output').value;
-  let second = !!NLLB[target];
+  const second = !!NLLB[target];
   const choice = $('language').value;
   $('steps').innerHTML = [...STEPS, ...(second ? ['Load the translation model', 'Translate'] : [])].map(name => `<li>${name}<small></small></li>`).join('');
   const controls = ['file', 'track', 'language', 'model', 'output', 'unlock', 'skip'].map($);
@@ -640,7 +611,7 @@ $('go').onclick = async () => {
   // The audio depends on the file and track. The text also depends on these choices.
   if (!saved || saved.file !== file || saved.track !== track) saved = { file, track };
   const key = [choice, translate, $('model').value, $('skip').checked].join();
-  if (saved.key !== key) Object.assign(saved, { key, cues: [], part: 0, window: 0, translations: {}, language: null });
+  if (saved.key !== key) Object.assign(saved, { key, cues: [], part: 0, window: 0, translations: {} });
   const job = saved;
   const cues = job.cues;
   let output = cues; // replaced by translated copies after a second pass
@@ -664,16 +635,6 @@ $('go').onclick = async () => {
       step(2, 'Preparing');
       const { ready: gpu, threads, warning } = await model.ask({ load: $('model').value, library: LIBRARY, skip: $('skip').checked });
       if (warning) say(warning);
-      if (choice === 'auto' && !job.language) {
-        step(3, 'Detecting the language');
-        // Music or silence at the start can leave the first part without speech, so move on until one has some.
-        for (let i = 0; i < parts.length && !job.language; i++) {
-          ({ language: job.language } = await model.ask({ detect: true, bytes: parts[i].bytes }));
-        }
-        if (!job.language) throw new Error('No speech found in this file.');
-      }
-      const source = choice === 'auto' ? job.language : choice;
-      const detected = choice === 'auto' ? `Detected ${languageName(source) || source}. ` : '';
       let started, base;
       while (job.part < parts.length) {
         const i = job.part, offset = parts[i].start;
@@ -691,11 +652,11 @@ $('go').onclick = async () => {
           const left = fraction > base ? `, about ${duration((Date.now() - started) / 1000 * (1 - fraction) / (fraction - base))} left` : '';
           const where = total ? `, window ${Math.min(done + 1, total)} of ${total}` : total === 0 ? ', finding speech' : '';
           const device = gpu ? 'graphics card' : `processor, ${threads} ${threads > 1 ? 'threads' : 'thread (slow)'}`;
-          step(3, `${detected}Part ${i + 1} of ${parts.length}${where} on your ${device}${left}. Keep this tab open.`);
+          step(3, `Part ${i + 1} of ${parts.length}${where} on your ${device}${left}. Keep this tab open.`);
         };
         if (!$('skip').checked && base === undefined) { base = i / parts.length; started = Date.now(); }
         show();
-        const { chunks, seconds } = await model.ask({ bytes: parts[i].bytes, from: job.window, language: source, task: translate ? 'translate' : 'transcribe' }, show);
+        const { chunks, seconds } = await model.ask({ bytes: parts[i].bytes, from: job.window, language: choice, task: translate ? 'translate' : 'transcribe' }, show);
         add(chunks, seconds);
         job.part++;
         job.window = 0;
@@ -703,10 +664,6 @@ $('go').onclick = async () => {
     }
     if (!cues.length) throw new Error('No speech found in this file.');
     transcribed = true;
-    const source = choice === 'auto' ? job.language : choice;
-    // Automatic detection can land on the language that was asked for, or one the translator lacks.
-    if (second && source === target) second = false;
-    if (second && !NLLB[source]) throw new Error(`Detected ${languageName(source) || source}, which the translator does not support.`);
     if (second) {
       model.stop(); // frees Whisper's memory before the larger model loads
       const translated = job.translations[target] ??= [];
@@ -717,15 +674,14 @@ $('go').onclick = async () => {
         while (translated.length < cues.length) {
           const i = translated.length;
           step(5, `${i} of ${cues.length} lines. Keep this tab open.`);
-          const { texts } = await model.ask({ texts: cues.slice(i, i + 8).map(c => c.text), from: NLLB[source], to: NLLB[target] });
+          const { texts } = await model.ask({ texts: cues.slice(i, i + 8).map(c => c.text), from: NLLB[choice], to: NLLB[target] });
           translated.push(...texts);
         }
       }
       output = cues.map((c, i) => ({ ...c, text: translated[i] }));
     }
     finishStep();
-    const heard = choice === 'auto' ? `Detected ${languageName(source) || source}. If that is wrong, choose the language and run again.\n` : '';
-    say(`${heard}Done. Downloaded ${save(translate ? '.en' : NLLB[target] ? `.${target}` : '')}`);
+    say(`Done. Downloaded ${save(translate ? '.en' : NLLB[target] ? `.${target}` : '')}`);
   } catch (err) {
     finishStep('failed');
     // Keep what was finished instead of losing it. If only the second translation failed, the full original is saved.
