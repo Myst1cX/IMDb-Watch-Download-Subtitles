@@ -3,289 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Whisper Subtitles</title>
+<title>Whisper Subtitles with PotPlayer</title>
 <style>
   body { font-family: Arial, sans-serif; max-width: 460px; margin: 0 auto; padding: 24px 16px; background: #111; color: #eee; }
   label { display: block; margin: 12px 0 4px; font-size: 14px; }
   input, select, button { font: inherit; box-sizing: border-box; width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; }
   button { margin-top: 16px; background: #0f766e; border: none; font-weight: bold; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
-  a { color: #7dd3fc; }
   #status { margin-top: 14px; white-space: pre-wrap; }
-  select:disabled, .fixed { opacity: .55; }
-  .fixed { font-size: 14px; margin: 6px 0 0; }
-  #unlock { width: auto; margin: 4px 0 0; padding: 0; background: none; color: #7dd3fc; font-weight: normal; font-size: 13px; }
-  #steps { padding-left: 22px; }
-  #steps li { margin: 8px 0; color: #777; }
-  #steps li.active { color: #fff; font-weight: bold; }
-  #steps li.done { color: #5eead4; }
-  #steps li.failed { color: #fca5a5; }
-  #steps small { display: block; font-weight: normal; color: #bbb; }
+  ol { padding-left: 22px; }
+  li { margin: 8px 0; }
 </style>
 </head>
 <body>
-<h2>Whisper Subtitles</h2>
-<p>Everything runs in this browser. No key, no limits, and your file is never uploaded.</p>
-<label for="model">Whisper model (downloaded once)</label>
-<select id="model">
-  <option value="tiny">Tiny: fastest, most mistakes</option>
-  <option value="base" selected>Base: about 80-200 MB</option>
-  <option value="small">Small: most accurate, larger and slower</option>
-</select>
-<label for="file">Video or audio file (under 2 GB)</label>
-<input id="file" type="file" accept="video/*,audio/*,.mkv,.avi,.ts,.m2ts,.mts">
-<p id="audioInfo" class="fixed" role="status"></p>
+<h2>Whisper Subtitles with PotPlayer</h2>
+<p>Save the audio from your video here, then let PotPlayer turn it into subtitles. Your file is never uploaded.</p>
+<label for="file">Video file</label>
+<input id="file" type="file" accept="video/*,audio/*,.mkv,.ts,.m2ts,.mts">
+<p id="audioInfo" role="status"></p>
 <div id="trackRow" hidden><label for="track">Audio track</label><select id="track"></select></div>
-<label for="language">Language spoken</label>
-<select id="language"></select>
-<button id="unlock" type="button" hidden>Wrong language? Change it</button>
-<label for="output">Subtitles in</label>
-<select id="output">
-</select>
-<p id="outputNote" class="fixed" hidden>Downloads about 900 MB more the first time. It is slow, may run out of memory on phones, and is for non-commercial use only.</p>
-<label><input id="skip" type="checkbox" checked style="width:auto"> Skip parts without speech (faster; may miss singing)</label>
-<button id="go">Make subtitles</button>
+<button id="go" disabled>Save audio</button>
 <button id="cancel" type="button" hidden>Cancel</button>
-<ol id="steps"></ol>
 <div id="status" role="status"></div>
+
+<h3>Then, in PotPlayer (Windows)</h3>
+<ol>
+  <li>Open the saved <b>.wav</b> file.</li>
+  <li>Right-click the window, then choose <b>Subtitles &gt; Create subtitles from audio...</b></li>
+  <li>Set <b>Whisper AI engine</b> to <b>Faster-Whisper-XXL</b> and <b>model</b> to <b>large-v3-turbo</b>. The first time, PotPlayer downloads both.</li>
+  <li>Choose the language spoken, tick <b>Save subtitles in the same folder as the video</b>, and start.</li>
+  <li>Move the new <b>.srt</b> next to your video. It has the video's name, so PotPlayer loads it when you play the video. If the name differs, drag the .srt onto the playing video.</li>
+</ol>
+<p>You can also skip this page: open the video itself in PotPlayer and start at step 2.</p>
+
 <script>
-const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/';
 const BUNNY = 'https://cdn.jsdelivr.net/npm/';
 const FAST_SCRIPTS = ['mediabunny@1.66.5/dist/bundles/mediabunny.min.cjs',
   '@mediabunny/ac3@1.66.5/dist/bundles/mediabunny-ac3.min.js',
   '@mediabunny/dts@1.66.5/dist/bundles/mediabunny-dts.min.js'].map(path => BUNNY + path);
 const CHUNK_SECONDS = 300;
-const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const $ = id => document.getElementById(id);
 const say = text => { $('status').textContent = text; };
-// Copied from WHISPER_LANGUAGES in Transformers.js 4.3.2, which does not export it. Recheck after upgrading.
-// Common choices first, then the rest by name. An array of pairs keeps this order.
-const LANGUAGES = Object.fromEntries([
-  ['en', 'English'], ['sl', 'Slovenian'], ['hr', 'Croatian'], ['sr', 'Serbian'], ['de', 'German'],
-  ['it', 'Italian'], ['fr', 'French'], ['es', 'Spanish'], ['pt', 'Portuguese'], ['nl', 'Dutch'],
-  ['pl', 'Polish'], ['ru', 'Russian'], ['tr', 'Turkish'], ['hi', 'Hindi'], ['ja', 'Japanese'],
-  ['ko', 'Korean'], ['zh', 'Chinese'], ['af', 'Afrikaans'], ['sq', 'Albanian'], ['am', 'Amharic'],
-  ['ar', 'Arabic'], ['hy', 'Armenian'], ['as', 'Assamese'], ['az', 'Azerbaijani'], ['ba', 'Bashkir'],
-  ['eu', 'Basque'], ['be', 'Belarusian'], ['bn', 'Bengali'], ['bs', 'Bosnian'], ['br', 'Breton'],
-  ['bg', 'Bulgarian'], ['ca', 'Catalan'], ['cs', 'Czech'], ['da', 'Danish'], ['et', 'Estonian'],
-  ['fo', 'Faroese'], ['fi', 'Finnish'], ['gl', 'Galician'], ['ka', 'Georgian'], ['el', 'Greek'],
-  ['gu', 'Gujarati'], ['ht', 'Haitian Creole'], ['ha', 'Hausa'], ['haw', 'Hawaiian'], ['he', 'Hebrew'],
-  ['hu', 'Hungarian'], ['is', 'Icelandic'], ['id', 'Indonesian'], ['jw', 'Javanese'], ['kn', 'Kannada'],
-  ['kk', 'Kazakh'], ['km', 'Khmer'], ['lo', 'Lao'], ['la', 'Latin'], ['lv', 'Latvian'],
-  ['ln', 'Lingala'], ['lt', 'Lithuanian'], ['lb', 'Luxembourgish'], ['mk', 'Macedonian'], ['mg', 'Malagasy'],
-  ['ms', 'Malay'], ['ml', 'Malayalam'], ['mt', 'Maltese'], ['mi', 'Maori'], ['mr', 'Marathi'],
-  ['mn', 'Mongolian'], ['my', 'Myanmar'], ['ne', 'Nepali'], ['no', 'Norwegian'], ['nn', 'Nynorsk'],
-  ['oc', 'Occitan'], ['ps', 'Pashto'], ['fa', 'Persian'], ['pa', 'Punjabi'], ['ro', 'Romanian'],
-  ['sa', 'Sanskrit'], ['sn', 'Shona'], ['sd', 'Sindhi'], ['si', 'Sinhala'], ['sk', 'Slovak'],
-  ['so', 'Somali'], ['su', 'Sundanese'], ['sw', 'Swahili'], ['sv', 'Swedish'], ['tl', 'Tagalog'],
-  ['tg', 'Tajik'], ['ta', 'Tamil'], ['tt', 'Tatar'], ['te', 'Telugu'], ['th', 'Thai'],
-  ['bo', 'Tibetan'], ['tk', 'Turkmen'], ['uk', 'Ukrainian'], ['ur', 'Urdu'], ['uz', 'Uzbek'],
-  ['vi', 'Vietnamese'], ['cy', 'Welsh'], ['yi', 'Yiddish'], ['yo', 'Yoruba']
-]);
-$('language').add(new Option('Choose language', ''));
-for (const [code, name] of Object.entries(LANGUAGES)) $('language').add(new Option(name, code));
-// Language tags used in media files (three letters) mapped to Whisper codes.
-const TAGS = Object.fromEntries(('eng:en slv:sl hrv:hr scr:hr srp:sr scc:sr ger:de deu:de ita:it fre:fr fra:fr spa:es por:pt dut:nl nld:nl ' +
-  'pol:pl rus:ru tur:tr hin:hi jpn:ja kor:ko chi:zh zho:zh cze:cs ces:cs slo:sk slk:sk hun:hu swe:sv nor:no dan:da fin:fi gre:el ell:el ' +
-  'may:ms msa:ms jav:jw fil:tl tgl:tl nob:no nno:nn bur:my mya:my tib:bo bod:bo alb:sq sqi:sq arm:hy hye:hy baq:eu eus:eu geo:ka kat:ka ice:is isl:is mao:mi mri:mi wel:cy cym:cy ' +
-  'afr:af amh:am asm:as aze:az bak:ba bel:be ben:bn bre:br cat:ca est:et fao:fo glg:gl guj:gu hat:ht hau:ha haw:haw kan:kn kaz:kk khm:km lao:lo lat:la lav:lv lin:ln lit:lt ' +
-  'ltz:lb mlg:mg mal:ml mar:mr mon:mn nep:ne oci:oc pan:pa pus:ps san:sa sin:si sna:sn snd:sd som:so sun:su swa:sw tam:ta tat:tt tel:te tgk:tg tuk:tk urd:ur uzb:uz yid:yi yor:yo ' +
-  'ara:ar heb:he ukr:uk rum:ro ron:ro bul:bg mac:mk mkd:mk bos:bs tha:th vie:vi ind:id per:fa fas:fa').split(' ').map(pair => pair.split(':')));
-const languageName = code => LANGUAGES[code];
-let tracks = [];
-let probeId = 0;
-let abort = null; // stops whatever is currently running
-let saved = null; // finished work, so a cancelled or failed run can continue
-// Lets the model use several processor threads. GitHub Pages cannot send the two headers this needs,
-// so a small service worker adds them and the page reloads once.
-if (!window.crossOriginIsolated && navigator.serviceWorker) {
-  navigator.serviceWorker.register('coi-sw.js', { scope: './whisper-subs.html' })
-    .then(() => navigator.serviceWorker.ready)
-    .then(() => {
-      if (sessionStorage.getItem('coiReload') || $('file').files.length) return;
-      sessionStorage.setItem('coiReload', '1');
-      location.reload();
-    })
-    .catch(err => console.warn('Running on one thread.', err));
-} else if (window.crossOriginIsolated) {
-  sessionStorage.removeItem('coiReload');
-}
-$('cancel').onclick = () => abort?.(new Error('Cancelled.'));
-
-function applyTrackLanguage() {
-  const tag = tracks[Number($('track').value)]?.lang;
-  const code = TAGS[tag] || (LANGUAGES[tag] ? tag : '');
-  $('language').value = code;
-  $('language').disabled = !!code;
-  $('unlock').hidden = !code;
-  syncOutput();
-}
-// NLLB-200 codes for Whisper's languages. It has none for Latin, Breton or Hawaiian.
-const NLLB = Object.fromEntries(('en:eng_Latn sl:slv_Latn hr:hrv_Latn sr:srp_Cyrl de:deu_Latn it:ita_Latn fr:fra_Latn es:spa_Latn pt:por_Latn nl:nld_Latn ' +
-  'pl:pol_Latn ru:rus_Cyrl tr:tur_Latn hi:hin_Deva ja:jpn_Jpan ko:kor_Hang zh:zho_Hans af:afr_Latn sq:als_Latn am:amh_Ethi ar:arb_Arab hy:hye_Armn ' +
-  'as:asm_Beng az:azj_Latn ba:bak_Cyrl eu:eus_Latn be:bel_Cyrl bn:ben_Beng bs:bos_Latn bg:bul_Cyrl ca:cat_Latn cs:ces_Latn da:dan_Latn et:est_Latn ' +
-  'fo:fao_Latn fi:fin_Latn gl:glg_Latn ka:kat_Geor el:ell_Grek gu:guj_Gujr ht:hat_Latn ha:hau_Latn he:heb_Hebr hu:hun_Latn is:isl_Latn id:ind_Latn ' +
-  'jw:jav_Latn kn:kan_Knda kk:kaz_Cyrl km:khm_Khmr lo:lao_Laoo lv:lvs_Latn ln:lin_Latn lt:lit_Latn lb:ltz_Latn mk:mkd_Cyrl mg:plt_Latn ms:zsm_Latn ' +
-  'ml:mal_Mlym mt:mlt_Latn mi:mri_Latn mr:mar_Deva mn:khk_Cyrl my:mya_Mymr ne:npi_Deva no:nob_Latn nn:nno_Latn oc:oci_Latn ps:pbt_Arab fa:pes_Arab ' +
-  'pa:pan_Guru ro:ron_Latn sa:san_Deva sn:sna_Latn sd:snd_Arab si:sin_Sinh sk:slk_Latn so:som_Latn su:sun_Latn sw:swh_Latn sv:swe_Latn tl:tgl_Latn ' +
-  'tg:tgk_Cyrl ta:tam_Taml tt:tat_Cyrl te:tel_Telu th:tha_Thai bo:bod_Tibt tk:tuk_Latn uk:ukr_Cyrl ur:urd_Arab uz:uzn_Latn vi:vie_Latn cy:cym_Latn ' +
-  'yi:ydd_Hebr yo:yor_Latn').split(' ').map(pair => pair.split(':')));
-// "translate" is Whisper's own English translation. A language code means a second pass with NLLB.
-function syncOutput() {
-  const source = $('language').value;
-  const chosen = $('output').value;
-  const options = [new Option('Same as spoken', 'transcribe')];
-  const unset = !source; // keep every choice until the spoken language is picked
-  if (source !== 'en') options.push(new Option('English', 'translate'));
-  if (unset || NLLB[source]) {
-    for (const code of Object.keys(LANGUAGES)) {
-      if (code !== 'en' && code !== source && NLLB[code]) options.push(new Option(`${LANGUAGES[code]} (extra model)`, code));
-    }
-  }
-  $('output').replaceChildren(...options);
-  $('output').value = options.some(o => o.value === chosen) ? chosen : 'transcribe';
-  $('outputNote').hidden = !NLLB[$('output').value];
-}
-$('language').onchange = syncOutput;
-$('output').onchange = syncOutput;
-syncOutput();
-$('track').onchange = applyTrackLanguage;
-$('unlock').onclick = () => { $('language').disabled = false; $('unlock').hidden = true; $('language').focus(); };
-
-const describe = t => [TAGS[t.lang] ? languageName(TAGS[t.lang]) : (t.lang && t.lang !== 'und' ? t.lang : 'Unlabelled language'),
-  t.title, t.format, t.isDefault ? 'default' : ''].filter(Boolean).join(', ');
-
-// Reads the file's track list as soon as it is chosen.
-$('file').onchange = async () => {
-  const file = $('file').files[0];
-  const id = ++probeId;
-  saved = null;
-  tracks = [];
-  $('track').length = 0;
-  $('trackRow').hidden = true;
-  applyTrackLanguage();
-  $('steps').textContent = '';
-  say('');
-  $('go').disabled = !!file;
-  $('audioInfo').textContent = file ? 'Checking the audio tracks (first time downloads a 30 MB tool)...' : '';
-  if (!file) return;
-  try {
-    const found = await runAudioTool({ file, probe: true });
-    if (id !== probeId) return;
-    tracks = found.tracks;
-    if (!tracks.length) { $('audioInfo').textContent = 'This file has no audio track, so there is nothing to transcribe.'; return; }
-    tracks.forEach((t, i) => $('track').add(new Option(`${i + 1}: ${describe(t)}`, i)));
-    $('track').value = Math.max(0, tracks.findIndex(t => t.isDefault));
-    $('trackRow').hidden = tracks.length < 2;
-    $('audioInfo').textContent = tracks.length < 2 ? `One audio track: ${describe(tracks[0])}` : `${tracks.length} audio tracks found. Pick one below.`;
-    applyTrackLanguage();
-  } catch (err) {
-    if (id !== probeId) return;
-    $('audioInfo').textContent = `Could not list the audio tracks, so the first one will be used. ${err.message}`;
-  }
-  $('go').disabled = false;
-};
-
-// Step list with a running clock, so it is clear what is taking time.
-const STEPS = ['Load the audio tool', 'Extract the audio', 'Load the Whisper model', 'Transcribe'];
-let current, clock;
 const duration = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-function step(i, detail) {
-  const items = $('steps').children;
-  if (!current || current.i !== i) {
-    finishStep();
-    current = { i, since: Date.now(), detail: '' };
-    items[i].className = 'active';
-    clock = setInterval(paint, 1000);
-  }
-  if (detail !== undefined) current.detail = detail;
-  paint();
-}
-function paint() {
-  $('steps').children[current.i].lastChild.textContent = `${current.detail} (${duration((Date.now() - current.since) / 1000)})`;
-}
-function finishStep(state = 'done') {
-  if (!current) return;
-  clearInterval(clock);
-  const li = $('steps').children[current.i];
-  li.className = state;
-  li.lastChild.textContent = `${state === 'done' ? 'Done in' : 'Stopped after'} ${duration((Date.now() - current.since) / 1000)}`;
-  current = null;
-}
+let probeId = 0;
+let abort = null; // stops the running extraction
+let started = 0;
+let trackCount = 0;
 
-// Runs in a background thread: reads the file in place and writes small mono MP3 pieces.
-function workerMain() {
-  onmessage = async ({ data }) => {
-    try {
-      const response = await fetch(data.core + 'ffmpeg-core.js');
-      if (!response.ok) throw new Error('The audio tool did not download.');
-      const script = URL.createObjectURL(new Blob([await response.text()], { type: 'text/javascript' }));
-      importScripts(script); // an isolated page may refuse to import it straight from another site
-      URL.revokeObjectURL(script);
-      const log = [];
-      const core = await createFFmpegCore({
-        mainScriptUrlOrBlob: data.core + 'ffmpeg-core.js#' + btoa(JSON.stringify({ wasmURL: data.core + 'ffmpeg-core.wasm' }))
-      });
-      core.setLogger(({ message }) => { log.push(message); if (!data.probe && log.length > 30) log.shift(); });
-      core.setProgress(({ progress }) => postMessage({ progress }));
-      core.FS.mkdir('/in');
-      core.FS.mount(core.FS.filesystems.WORKERFS, { files: [data.file] }, '/in');
-      postMessage({ loaded: true });
-      if (data.probe) {
-        core.exec('-hide_banner', '-i', '/in/' + data.file.name);
-        const tracks = [];
-        let audio = null;
-        for (const line of log) {
-          const stream = line.match(/^\s*Stream #0:\d+(?:\[\w+\])?(?:\(([\w-]+)\))?.*?: (Video|Audio|Subtitle|Data|Attachment): (.*)/);
-          if (stream) {
-            audio = null;
-            if (stream[2] !== 'Audio') continue;
-            const parts = stream[3].split(', ');
-            audio = { lang: stream[1], format: [parts[0].split(' ')[0], parts[2]?.split(' (')[0]].filter(Boolean).join(' '), isDefault: stream[3].includes('(default)') };
-            tracks.push(audio);
-          } else if (audio) {
-            const title = line.match(/^\s+title\s*:\s*(.+)/);
-            if (title) audio.title = title[1].trim();
-          }
-        }
-        if (!log.some(line => line.startsWith('Input #0'))) throw new Error('The file format was not recognised.');
-        return postMessage({ tracks });
-      }
-      core.FS.mkdir('/out');
-      core.exec('-i', '/in/' + data.file.name, '-map', '0:a:' + data.track, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
-        '-f', 'segment', '-segment_format', 's16le', '-segment_time', String(data.seconds), '-segment_list', '/out/list.csv', '-reset_timestamps', '1', '/out/%03d.pcm');
-      if (log.some(line => line.includes('matches no streams'))) {
-        throw new Error(`This file has no audio track ${data.track + 1}. Check the file's audio, or pick another track.`);
-      }
-      if (core.ret !== 0) throw new Error('Could not read audio from this file.\n' + log.slice(-4).join('\n'));
-      const parts = core.FS.readFile('/out/list.csv', { encoding: 'utf8' }).trim().split('\n').map(line => {
-        const [name, start] = line.split(',');
-        return { start: Number(start), bytes: core.FS.readFile('/out/' + name) };
-      });
-      postMessage({ parts });
-    } catch (err) {
-      postMessage({ error: err.message || String(err) });
-    }
-  };
-}
+// Removes the service worker that the earlier version of this page installed.
+navigator.serviceWorker?.getRegistrations()
+  .then(all => all.filter(r => r.active?.scriptURL.endsWith('/coi-sw.js')).forEach(r => r.unregister()))
+  .catch(() => {});
 
-function runAudioTool(job) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(new Blob([`(${workerMain})()`], { type: 'text/javascript' }));
-    const worker = new Worker(url);
-    const finish = (fn, value) => { worker.terminate(); URL.revokeObjectURL(url); fn(value); };
-    if (!job.probe) abort = err => finish(reject, err);
-    worker.onmessage = ({ data }) => {
-      if (data.parts || data.tracks) finish(resolve, data);
-      else if (data.error) finish(reject, new Error(data.error));
-      else if (job.probe) return; // no progress steps while only listing tracks
-      else if (data.loaded) step(1, 'Slower method: reading through the whole file, large files take longer');
-      else if (data.progress >= 0 && data.progress <= 1) step(1, `Slower method: ${Math.round(data.progress * 100)}%`);
-    };
-    worker.onerror = () => finish(reject, new Error('The audio tool could not load or ran out of memory.'));
-    worker.postMessage({ core: CORE, seconds: CHUNK_SECONDS, ...job });
-  });
-}
+const step = (i, text) => say(`${text} (${duration((Date.now() - started) / 1000)})`);
 
 // Fast route: reads only what it needs and uses the browser's own audio decoders where it can.
 // Produces the same 16 kHz mono pieces as the FFmpeg route.
@@ -422,277 +192,92 @@ function extractFast(job) {
   });
 }
 
-// Tries the fast route first. FFmpeg is slower but reads more formats.
-async function extractAudio(file, track) {
-  try {
-    return await extractFast({ file, track, count: tracks.length });
-  } catch (err) {
-    if (err.cancelled) throw err;
-    step(1, `The fast method did not work (${err.message}) Using the slower one.`);
-    return runAudioTool({ file, track });
-  }
-}
-
-// Runs Whisper in its own thread, so the page stays responsive.
-function whisperMain() {
-  const RATE = 16000, FRAME = 512, CONTEXT = 64;
-  let transcriber, vad, Tensor;
-
-  // Silero VAD: one speech probability for every 32 ms of audio.
-  async function speechScores(audio) {
-    const sr = new Tensor('int64', BigInt64Array.from([BigInt(RATE)]), []);
-    let state = new Tensor('float32', new Float32Array(256), [2, 1, 128]);
-    const input = new Float32Array(CONTEXT + FRAME);
-    const scores = new Float32Array(Math.ceil(audio.length / FRAME));
-    for (let i = 0; i < scores.length; i++) {
-      input.copyWithin(0, FRAME); // the end of the previous frame is the context for this one
-      input.fill(0, CONTEXT);
-      input.set(audio.subarray(i * FRAME, (i + 1) * FRAME), CONTEXT);
-      const out = await vad({ input: new Tensor('float32', input.slice(), [1, input.length]), sr, state });
-      state = out.stateN;
-      scores[i] = out.output.data[0];
-    }
-    return scores;
-  }
-
-  // Turns the scores into as few windows of up to 30 s as possible, cut at pauses. Sample positions.
-  function speechWindows(scores, length) {
-    const perSecond = RATE / FRAME;
-    const max = Math.floor(30 * perSecond), pad = 7, pause = 10, gap = Math.round(8 * perSecond);
-    // Speech starts above 0.4 and ends after about 0.3 s below 0.25. Low on purpose: missed lines are worse than extra audio.
-    const spans = [];
-    let start = -1, quiet = 0;
-    for (let i = 0; i < scores.length; i++) {
-      if (start < 0) { if (scores[i] >= 0.4) { start = i; quiet = 0; } continue; }
-      quiet = scores[i] < 0.25 ? quiet + 1 : 0;
-      if (quiet >= pause) { spans.push([start, i - quiet + 1]); start = -1; }
-    }
-    if (start >= 0) spans.push([start, scores.length]);
-
-    const windows = [];
-    let open = null;
-    for (const span of spans) {
-      let from = Math.max(open ? open[1] : 0, windows.at(-1)?.[1] ?? 0, span[0] - pad);
-      const to = Math.min(scores.length, span[1] + pad);
-      if (open && to - open[0] <= max && from - open[1] <= gap) { open[1] = to; continue; }
-      if (open) windows.push(open);
-      // Speech longer than a window: cut at the quietest moment between 20 and 30 s.
-      while (to - from > max) {
-        let cut = from + max;
-        for (let i = from + Math.floor(20 * perSecond); i < from + max; i++) if (scores[i] < scores[cut]) cut = i;
-        windows.push([from, cut]);
-        from = cut;
-      }
-      open = [from, to];
-    }
-    if (open) windows.push(open);
-    return windows.map(([a, b]) => [a * FRAME, Math.min(length, b * FRAME)]);
-  }
-
-  onmessage = async ({ data }) => {
-    try {
-      if (data.load) {
-        const { pipeline, AutoModel, Tensor: TensorClass, env } = await import(data.library);
-        Tensor = TensorClass;
-        // More than one thread needs an isolated page (see coi-sw.js).
-        const threads = self.crossOriginIsolated ? Math.min(4, Math.ceil((navigator.hardwareConcurrency || 1) / 2)) : 1;
-        env.backends.onnx.wasm.numThreads = threads;
-        const gpu = !!(await navigator.gpu?.requestAdapter().catch(() => null));
-        const progress_callback = p => { if (p.status === 'progress') postMessage({ download: { file: p.file, loaded: p.loaded, total: p.total } }); };
-        transcriber = await pipeline('automatic-speech-recognition', `onnx-community/whisper-${data.load}_timestamped`, {
-          device: gpu ? 'webgpu' : 'wasm',
-          dtype: gpu ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',
-          progress_callback
-        });
-        let warning = '';
-        if (data.skip) {
-          try {
-            vad = await AutoModel.from_pretrained('onnx-community/silero-vad', { config: { model_type: 'custom' }, device: 'wasm', dtype: 'fp32', progress_callback });
-          } catch (err) {
-            warning = `Speech detection did not load, so everything is transcribed. ${err.message || err}`;
-          }
-        }
-        return postMessage({ ready: gpu, threads, warning });
-      }
-      const pcm = new Int16Array(data.bytes.buffer, data.bytes.byteOffset, data.bytes.byteLength >> 1);
-      const audio = Float32Array.from(pcm, v => v / 32768);
-      const options = { return_timestamps: true, language: data.language, task: data.task };
-      let chunks = [];
-      if (vad) {
-        postMessage({ progress: { done: 0, total: 0 } });
-        const windows = speechWindows(await speechScores(audio), audio.length);
-        for (let i = data.from; i < windows.length; i++) {
-          postMessage({ progress: { done: i, total: windows.length } });
-          const [from, to] = windows[i];
-          const offset = from / RATE, length = (to - from) / RATE;
-          const out = await transcriber(audio.subarray(from, to), options);
-          const found = [];
-          for (const { text, timestamp: [start, end] } of out.chunks) {
-            if (start >= length) continue; // text placed after the audio ends is made up
-            found.push({ text, timestamp: [offset + start, offset + Math.min(end ?? length, length)] });
-          }
-          postMessage({ progress: { done: i + 1, total: windows.length, chunks: found } });
-        }
-      } else {
-        ({ chunks } = await transcriber(audio, { ...options, chunk_length_s: 30, stride_length_s: 5 }));
-      }
-      postMessage({ chunks, seconds: audio.length / RATE }); // chunks is empty when windows were sent one by one
-    } catch (err) {
-      postMessage({ error: err.message || String(err) });
-    }
-  };
-}
-
-// Translates subtitle text with NLLB, also in its own thread.
-function translateMain() {
-  let translator;
-  onmessage = async ({ data }) => {
-    try {
-      if (data.load) {
-        const { pipeline } = await import(data.library);
-        translator = await pipeline('translation', 'Xenova/nllb-200-distilled-600M', {
-          device: 'wasm', dtype: 'q8',
-          progress_callback: p => { if (p.status === 'progress') postMessage({ download: { file: p.file, loaded: p.loaded, total: p.total } }); }
-        });
-        return postMessage({ ready: true });
-      }
-      const out = await translator(data.texts, { src_lang: data.from, tgt_lang: data.to });
-      postMessage({ texts: out.map(o => o.translation_text) });
-    } catch (err) {
-      postMessage({ error: err.message || String(err) });
-    }
-  };
-}
-
-function startModel(main, loadStep, name) {
-  const url = URL.createObjectURL(new Blob([`(${main})()`], { type: 'text/javascript' }));
-  const worker = new Worker(url, { type: 'module' });
-  const files = {};
-  const ask = (message, onProgress) => new Promise((resolve, reject) => {
-    abort = reject;
-    worker.onmessage = ({ data }) => {
-      if (data.download) {
-        files[data.download.file] = data.download;
-        const sum = key => Object.values(files).reduce((n, f) => n + (f[key] || 0), 0);
-        const mb = key => Math.round(sum(key) / 1048576);
-        step(loadStep, sum('loaded') < sum('total') ? `Downloading or reading from cache: ${mb('loaded')} of ${mb('total')} MB` : 'Starting the model (no percentage for this part)');
-      }
-      else if (data.progress) onProgress?.(data.progress);
-      else if (data.error) reject(new Error(data.error));
-      else resolve(data);
-    };
-    worker.onerror = () => reject(new Error(`${name} could not run. It may be out of memory.`));
-    worker.postMessage(message);
+// Lists the audio tracks as soon as a file is chosen.
+async function listTracks(file) {
+  if (!window.Mediabunny) await new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), { src: FAST_SCRIPTS[0], onload: resolve });
+    script.onerror = () => { script.remove(); reject(new Error('A library did not download.')); };
+    document.head.appendChild(script);
   });
-  return { ask, stop: () => { worker.terminate(); URL.revokeObjectURL(url); } };
+  const { Input, ALL_FORMATS, BlobSource } = Mediabunny;
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  return Promise.all((await input.getAudioTracks()).map(async t => ({
+    lang: await t.getLanguageCode(),
+    title: await t.getName(),
+    codec: await t.getCodec(),
+    channels: await t.getNumberOfChannels(),
+    isDefault: (await t.getDisposition()).default
+  })));
 }
 
-function time(seconds) {
-  const ms = Math.round(seconds * 1000);
-  const pad = (n, len = 2) => String(n).padStart(len, '0');
-  return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`;
+function languageName(tag) {
+  if (!tag || tag === 'und') return 'Unlabelled language';
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag); } catch { return tag; }
 }
+const describe = t => [languageName(t.lang), t.title, t.codec, `${t.channels} ch`].filter(Boolean).join(', ');
+
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  const id = ++probeId;
+  $('track').length = 0;
+  $('trackRow').hidden = true;
+  $('go').disabled = true;
+  say('');
+  $('audioInfo').textContent = file ? 'Checking the audio tracks...' : '';
+  if (!file) return;
+  try {
+    const tracks = await listTracks(file);
+    if (id !== probeId) return;
+    if (!tracks.length) { $('audioInfo').textContent = 'No audio track found in this file.'; return; }
+    trackCount = tracks.length;
+    tracks.forEach((t, i) => $('track').add(new Option(`${i + 1}: ${describe(t)}`, i)));
+    // Several tracks are often all marked default, so this picks the first of them.
+    $('track').value = Math.max(0, tracks.findIndex(t => t.isDefault));
+    $('trackRow').hidden = tracks.length < 2;
+    $('audioInfo').textContent = tracks.length < 2 ? `One audio track: ${describe(tracks[0])}` : `${tracks.length} audio tracks found. Pick one below.`;
+    $('go').disabled = false;
+  } catch (err) {
+    if (id !== probeId) return;
+    $('audioInfo').textContent = `This page cannot read that file. Open the video itself in PotPlayer and start at step 2. (${err.message})`;
+  }
+};
+
+// 16 kHz mono 16-bit WAV, which is what Whisper works with.
+function wavBlob(parts) {
+  const size = parts.reduce((n, p) => n + p.bytes.byteLength, 0);
+  const header = new DataView(new ArrayBuffer(44));
+  const text = (at, value) => [...value].forEach((c, i) => header.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); header.setUint32(4, 36 + size, true); text(8, 'WAVE');
+  text(12, 'fmt '); header.setUint32(16, 16, true); header.setUint16(20, 1, true); header.setUint16(22, 1, true);
+  header.setUint32(24, 16000, true); header.setUint32(28, 32000, true); header.setUint16(32, 2, true); header.setUint16(34, 16, true);
+  text(36, 'data'); header.setUint32(40, size, true);
+  return new Blob([header, ...parts.map(p => p.bytes)], { type: 'audio/wav' });
+}
+
+$('cancel').onclick = () => abort?.(new Error('Cancelled.'));
 
 $('go').onclick = async () => {
   const file = $('file').files[0];
   if (!file) return say('Choose a file.');
-  if (!$('language').value) return say('Choose the language spoken.');
-  say('');
-  const target = $('output').value;
-  const second = !!NLLB[target];
-  const choice = $('language').value;
-  $('steps').innerHTML = [...STEPS, ...(second ? ['Load the translation model', 'Translate'] : [])].map(name => `<li>${name}<small></small></li>`).join('');
-  const controls = ['file', 'track', 'language', 'model', 'output', 'unlock', 'skip'].map($);
-  const wasDisabled = controls.map(c => c.disabled);
+  const controls = [$('file'), $('track'), $('go')];
   controls.forEach(c => { c.disabled = true; });
-  $('go').disabled = true;
-  const translate = $('output').value === 'translate';
-  const track = Number($('track').value) || 0;
-  // The audio depends on the file and track. The text also depends on these choices.
-  if (!saved || saved.file !== file || saved.track !== track) saved = { file, track };
-  const key = [choice, translate, $('model').value, $('skip').checked].join();
-  if (saved.key !== key) Object.assign(saved, { key, cues: [], part: 0, window: 0, translations: {} });
-  const job = saved;
-  const cues = job.cues;
-  let output = cues; // replaced by translated copies after a second pass
-  const save = suffix => {
-    const title = new URLSearchParams(location.search).get('name') || file.name.replace(/\.[^.]+$/, '');
-    const a = document.createElement('a');
-    const srt = output.map((c, i) => `${i + 1}\n${time(c.start)} --> ${time(c.end)}\n${c.text}\n`);
-    a.href = URL.createObjectURL(new Blob([srt.join('\n')], { type: 'text/plain;charset=utf-8' }));
-    a.download = `${title}${suffix}.srt`;
-    a.click();
-    return a.download;
-  };
-  let model = startModel(whisperMain, 2, 'Whisper');
-  let transcribed = false;
   $('cancel').hidden = false;
+  started = Date.now();
+  say('Loading...');
   try {
-    step(0, job.parts ? 'Already done' : 'Downloading about 30 MB the first time');
-    job.parts ??= (await extractAudio(file, track)).parts;
-    const parts = job.parts;
-    if (job.part < parts.length) {
-      step(2, 'Preparing');
-      const { ready: gpu, threads, warning } = await model.ask({ load: $('model').value, library: LIBRARY, skip: $('skip').checked });
-      if (warning) say(warning);
-      let started, base;
-      while (job.part < parts.length) {
-        const i = job.part, offset = parts[i].start;
-        const add = (chunks, seconds) => {
-          for (const { text, timestamp: [start, end] } of chunks) {
-            if (text?.trim()) cues.push({ start: offset + start, end: offset + (end ?? seconds), text: text.trim() });
-          }
-        };
-        const show = ({ done, total, chunks } = {}) => {
-          if (chunks) { add(chunks); job.window = done; }
-          // Share of the whole file finished: full parts, plus windows finished in this part.
-          const fraction = (i + (total ? done / total : 0)) / parts.length;
-          // The estimate only counts work done in this run, not what was kept from before.
-          if (total && base === undefined) { base = fraction; started = Date.now(); }
-          const left = fraction > base ? `, about ${duration((Date.now() - started) / 1000 * (1 - fraction) / (fraction - base))} left` : '';
-          const where = total ? `, window ${Math.min(done + 1, total)} of ${total}` : total === 0 ? ', finding speech' : '';
-          const device = gpu ? 'graphics card' : `processor, ${threads} ${threads > 1 ? 'threads' : 'thread (slow)'}`;
-          step(3, `Part ${i + 1} of ${parts.length}${where} on your ${device}${left}. Keep this tab open.`);
-        };
-        if (!$('skip').checked && base === undefined) { base = i / parts.length; started = Date.now(); }
-        show();
-        const { chunks, seconds } = await model.ask({ bytes: parts[i].bytes, from: job.window, language: choice, task: translate ? 'translate' : 'transcribe' }, show);
-        add(chunks, seconds);
-        job.part++;
-        job.window = 0;
-      }
-    }
-    if (!cues.length) throw new Error('No speech found in this file.');
-    transcribed = true;
-    if (second) {
-      model.stop(); // frees Whisper's memory before the larger model loads
-      const translated = job.translations[target] ??= [];
-      if (translated.length < cues.length) {
-        model = startModel(translateMain, 4, 'The translation model');
-        step(4, 'Preparing');
-        await model.ask({ load: true, library: LIBRARY });
-        while (translated.length < cues.length) {
-          const i = translated.length;
-          step(5, `${i} of ${cues.length} lines. Keep this tab open.`);
-          const { texts } = await model.ask({ texts: cues.slice(i, i + 8).map(c => c.text), from: NLLB[choice], to: NLLB[target] });
-          translated.push(...texts);
-        }
-      }
-      output = cues.map((c, i) => ({ ...c, text: translated[i] }));
-    }
-    finishStep();
-    say(`Done. Downloaded ${save(translate ? '.en' : NLLB[target] ? `.${target}` : '')}`);
+    const { parts } = await extractFast({ file, track: Number($('track').value) || 0, count: trackCount });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(wavBlob(parts));
+    // Same name as the video, so PotPlayer's .srt matches the video too.
+    a.download = `${file.name.replace(/\.[^.]+$/, '')}.wav`;
+    a.click();
+    say(`Done in ${duration((Date.now() - started) / 1000)}. Saved ${a.download}\nNow follow the PotPlayer steps below.`);
   } catch (err) {
-    finishStep('failed');
-    // Keep what was finished instead of losing it. If only the second translation failed, the full original is saved.
-    const suffix = (translate ? '.en' : '') + (transcribed ? '' : '.partial');
-    say(cues.length ? `${err.message}\nSaved the ${transcribed ? 'untranslated subtitles' : 'finished part'} as ${save(suffix)}\nPress Make subtitles to continue.` : err.message);
+    say(err.cancelled ? 'Cancelled.' : `Could not extract the audio. Open the video itself in PotPlayer and start at step 2. (${err.message})`);
   }
-  model.stop();
   abort = null;
   $('cancel').hidden = true;
-  controls.forEach((c, i) => { c.disabled = wasDisabled[i]; });
-  $('go').disabled = false;
+  controls.forEach(c => { c.disabled = false; });
 };
 </script>
 </body>
