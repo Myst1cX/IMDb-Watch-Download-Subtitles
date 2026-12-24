@@ -32,7 +32,7 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 ## Whisper subtitles
 
-Open the [Whisper Subtitles page](https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html), or click **Subs** and choose **Whisper**. Your video is not uploaded.
+Open the [Whisper Subtitles page](https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html), or click **Subs** and choose **Whisper**. Your video is not uploaded anywhere.
 
 ### Extract the audio
 
