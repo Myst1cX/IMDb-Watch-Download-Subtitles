@@ -194,11 +194,16 @@ function extractFast(job) {
 
 // Lists the audio tracks as soon as a file is chosen.
 async function listTracks(file) {
-  if (!window.Mediabunny) await new Promise((resolve, reject) => {
-    const script = Object.assign(document.createElement('script'), { src: FAST_SCRIPTS[0], onload: resolve });
-    script.onerror = () => { script.remove(); reject(new Error('A library did not download.')); };
-    document.head.appendChild(script);
-  });
+  if (!window.Mediabunny) {
+    const response = await fetch(FAST_SCRIPTS[0]);
+    if (!response.ok) throw new Error('A library did not download.');
+    // Run from a blob: the server labels .cjs files as something a script tag refuses.
+    const url = URL.createObjectURL(new Blob([await response.text()], { type: 'text/javascript' }));
+    await new Promise((resolve, reject) => {
+      document.head.appendChild(Object.assign(document.createElement('script'), { src: url, onload: resolve, onerror: () => reject(new Error('A library did not load.')) }));
+    });
+    URL.revokeObjectURL(url);
+  }
   const { Input, ALL_FORMATS, BlobSource } = Mediabunny;
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   return Promise.all((await input.getAudioTracks()).map(async t => ({
