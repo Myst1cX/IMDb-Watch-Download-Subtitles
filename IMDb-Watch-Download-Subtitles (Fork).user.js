@@ -62,8 +62,11 @@
 //    open when clicked inside, and reopening it does not repeat a search that is still loading.
 //
 // Whisper page (whisper-subs.html)
-// l. Extracts your video's audio in the browser with Mediabunny, saves it as a 16 kHz mono WAV and shows
-//    the steps for making subtitles from it in PotPlayer. The file is not uploaded.
+// l. Whisper opens a separate page (whisper-subs.html, on this project's GitHub Pages) in a new tab. Choose a video
+//    (and the audio track, if it has several): the page extracts that audio in the browser with Mediabunny, reading
+//    MKV and similar files and decoding AC-3 and DTS too, and saves it as a 16 kHz mono WAV named after the video. It
+//    then shows the steps for making subtitles from it in PotPlayer (Faster-Whisper-XXL, large-v3-turbo). The video
+//    is not uploaded; the page only loads its libraries from jsDelivr.
 //
 // Player (Feb > Watch)
 // m. ArtPlayer, with hls.js for HLS streams (loaded with the Febbox Referer): speed, picture-in-picture,
@@ -76,16 +79,23 @@
 // p. Each Track list has its own "Add subtitle", which fills that slot: search Wyzie (same key and language
 //    memory), load a file or paste an https link. Every added file stays listed for both. A file dropped on the
 //    video is listed, and shown only if nothing is selected.
-// q. Double subtitles: the second is always plain text, at the top or bottom.
+// q. Double subtitles: the second is always plain text (even from an ASS file), at the top or bottom.
 // r. Each subtitle has its own delay, size, height, colour, edge (outline, box or none) and encoding. Z / X shift
 //    the first one by 0.1 s. Colours are presets or your own (picker with Done and Cancel, recent colours, and
 //    "Pick from screen" where the browser supports it).
 // s. "Move by dragging" in either subtitle's Appearance places it anywhere on the video, by mouse or touch.
-//    Appearance, delay and position last while the player is open.
-// t. ASS in the first slot is drawn with JASSUB (libass in WebAssembly) so fonts, colours and positions are kept,
-//    with a Plain text switch. Its worker, wasm and font are downloaded only when you first open an ASS file and are
-//    checked against pinned SHA-256 hashes. If the page does not allow the worker, it falls back to plain text and
-//    says so.
+//    While dragging, it snaps softly to the centre and to straight lines from where you started (guide lines show;
+//    pull past them to go free). Shift locks one direction, Alt drags without snapping, the arrow keys nudge it, and
+//    Centre puts it back in the horizontal middle.
+// t. Remembered between sessions, for both subtitles: size, height, colour, edge, dragged position, and (second
+//    subtitle) top or bottom. Also the ASS Styled or Plain choice. Delay and loaded subtitle files are not remembered;
+//    they last only while the player is open.
+// u. ASS in the first slot is drawn with JASSUB (libass in WebAssembly) so fonts, colours and positions are kept,
+//    with a Plain text switch. Its worker, wasm and font are downloaded only when a styled ASS file is first shown,
+//    and are checked against pinned SHA-256 hashes. The only bundled font is Liberation Sans, so an ASS file with
+//    characters it cannot draw (Chinese, Japanese, Korean, Arabic, Hebrew, Thai and similar) opens as plain text
+//    automatically, using your browser's fonts instead of showing boxes; Styled forces it anyway. If the page does
+//    not allow the worker, it also falls back to plain text and says so.
 
 (function () {
   'use strict';
@@ -809,6 +819,11 @@
     }
     return cues;
   }
+  // Scripts the bundled Liberation Sans cannot draw (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Indic, Armenian,
+  // Georgian, Khmer and the like). The browser's own font stack handles them in plain text, so a styled ASS file with
+  // such characters is shown as plain text instead of as empty boxes.
+  const SUB_NEEDS_FONT = /[\u0530-\u109F\u10A0-\u10FF\u1100-\u11FF\u1780-\u17FF\u2E80-\u9FFF\uAC00-\uD7FF\uD840-\uD87F\uF900-\uFAFF\uFB1D-\uFDFF\uFE70-\uFEFF\uFF00-\uFFEF]/;
+  const subLacksGlyphs = text => SUB_NEEDS_FONT.test(subParseAss(text).map(c => c.t).join('\n'));
   function subParse(text, fmt) {
     const cues = fmt === 'ass' ? subParseAss(text) : subParseSrtVtt(text);
     return cues.sort((a, b) => a.s - b.s || a.e - b.e);
@@ -1051,6 +1066,40 @@
     const el = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text != null) n.textContent = text; return n; };
     const notice = text => { try { art.notice.show = text; } catch {} };
 
+    // ---- remembered appearance (both subtitles): size, height, colour, edge, top/bottom, dragged position and the
+    // ASS Styled/Plain choice. Delay and loaded files are deliberately not remembered. A dragged position is a
+    // fraction of the player, so it carries over between window sizes.
+    const STYLE_KEY = 'febSubStyle';
+    const inRange = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+    function restoreStyle() {
+      let saved = null;
+      try { saved = GM_getValue(STYLE_KEY, null); if (typeof saved === 'string') saved = JSON.parse(saved); } catch { saved = null; }
+      if (!saved || typeof saved !== 'object') return;
+      [[S, saved.first], [S2, saved.second]].forEach(([T, v]) => {
+        if (!v || typeof v !== 'object') return;
+        if (inRange(v.size, 50, 250)) T.size = v.size;
+        if (inRange(v.pos, 0, 40)) T.pos = v.pos;
+        if (typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color)) T.color = v.color.toLowerCase();
+        if (LOOKS.some(l => l[0] === v.look)) T.look = v.look;
+        if (v.xy && inRange(v.xy.x, 0, 1) && inRange(v.xy.y, 0, 1)) T.xy = { x: v.xy.x, y: v.xy.y };
+      });
+      if (saved.second && (saved.second.place === 'top' || saved.second.place === 'bottom')) S2.place = saved.second.place;
+      if (saved.first && (saved.first.render === 'styled' || saved.first.render === 'plain')) S.render = saved.first.render;
+    }
+    const styleSnapshot = () => JSON.stringify({
+      first: { size: S.size, pos: S.pos, color: S.color, look: S.look, xy: S.xy || null, render: S.render },
+      second: { size: S2.size, pos: S2.pos, color: S2.color, look: S2.look, place: S2.place, xy: S2.xy || null }
+    });
+    restoreStyle();
+    let styleSaved = styleSnapshot(), styleTimer = 0;
+    // Written only when something changed, a moment after the last change (sliders and the colour picker fire often).
+    function saveStyle() { clearTimeout(styleTimer); styleTimer = setTimeout(flushStyle, 600); }
+    function flushStyle() {
+      clearTimeout(styleTimer);
+      if (view === 'color') return;     // a colour still being previewed is saved only once Done or Cancel settles it
+      try { const snap = styleSnapshot(); if (snap !== styleSaved) { GM_setValue(STYLE_KEY, snap); styleSaved = snap; } } catch {}
+    }
+
     // ---- drawing of text subtitles
     const $sub = art.template.$subtitle;
     const layer = el('div', 'display: inline-block; max-width: 100%;');
@@ -1087,6 +1136,7 @@
         else if (n === layer2) n.style.transform = '';
       });
       lastKey = lastKey2 = null;
+      saveStyle();
     }
     function activeCues(t, cues, maxDur) {
       let lo = 0, hi = cues.length;
@@ -1124,6 +1174,7 @@
     const loop = () => { draw(); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     art.on('destroy', () => cancelAnimationFrame(raf));
+    art.on('destroy', flushStyle);
     art.on('resize', applyLook);
     art.on('control', state => { lift = state ? 56 : 0; applyLook(); });
     art.on('fullscreen', () => setTimeout(applyLook, 60));
@@ -1195,7 +1246,14 @@
       if (!fmt) { setStatus('This file is not a recognised subtitle format (SRT, VTT, ASS).'); current = null; render(); return; }
       track.fmt = fmt;
       track.mode = 'text';
-      if (fmt === 'ass' && S.render === 'styled' && !jassubFailed) {
+      track.auto = false;
+      const wantStyled = fmt === 'ass' && S.render === 'styled' && !jassubFailed;
+      if (wantStyled && !track.forceStyled && subLacksGlyphs(text)) {
+        // The styled renderer only bundles Liberation Sans: characters outside it would show as boxes.
+        track.auto = true;
+        setStatus('');
+        notice('This ASS file has characters the styled renderer cannot draw, showing plain text');
+      } else if (wantStyled) {
         setStatus('Loading the ASS renderer…');
         try {
           await showStyled(track, text);
@@ -1479,45 +1537,89 @@
     }
     // Move mode: a sheet over the video takes all touches (so no seeking or pausing), and dragging anywhere on it,
     // the subtitle included, moves the subtitle. Done or Esc goes back to the menu.
+    // Help while dragging, never a limit: the subtitle snaps softly to the horizontal centre and to the straight lines
+    // through where the drag started (guide lines show when it snaps, and pulling past the snap distance frees it).
+    // Shift locks one direction, Alt turns snapping off. Arrow keys nudge it exactly; Centre puts it back in the
+    // horizontal middle at its current height.
     function startMove(T) {
       const back = view, node = T === S2 ? layer2 : layer, wasPlaying = !art.video.paused;
       closePanel();
       if (wasPlaying) art.pause();
       moving = T;
       lastKey = lastKey2 = null;
+      const SNAP = 8;     // px
       const sheet = el('div', 'position: absolute; inset: 0; z-index: 85; cursor: move; touch-action: none; border: 2px dashed rgba(255,255,255,0.6); box-sizing: border-box;');
       ['click', 'dblclick', 'mousedown', 'touchstart', 'touchmove', 'touchend', 'contextmenu'].forEach(n => sheet.addEventListener(n, ev => ev.stopPropagation()));
-      const bar = el('div', 'position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; cursor: default;');
+      const GUIDE = 'position: absolute; pointer-events: none; display: none; ';
+      const guideV = el('div', GUIDE + 'top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(110,231,255,0.95);');
+      const guideH = el('div', GUIDE + 'left: 0; right: 0; height: 0; border-top: 1px solid rgba(110,231,255,0.95);');
+      const guides = (gx, gy) => {
+        guideV.style.display = gx == null ? 'none' : '';
+        guideH.style.display = gy == null ? 'none' : '';
+        if (gx != null) guideV.style.left = (gx - 2) + 'px';      // the sheet's 2px border
+        if (gy != null) guideH.style.top = (gy - 2) + 'px';
+      };
+      const clamp = (v, half, size) => Math.max(half, Math.min(size - half, v)) / size;
+      const where = () => { const p = $player.getBoundingClientRect(), r = node.getBoundingClientRect(); return { p, r, x: r.left + r.width / 2 - p.left, y: r.top + r.height / 2 - p.top }; };
+      const put = (cx, cy) => { const { p, r } = where(); T.xy = { x: clamp(cx, r.width / 2, p.width), y: clamp(cy, r.height / 2, p.height) }; applyLook(); };
+      const step = (dx, dy) => { const w = where(); put(w.x + dx, w.y + dy); };
+      const bar = el('div', 'position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; cursor: default;');
       bar.addEventListener('pointerdown', ev => ev.stopPropagation());
       let from = null;
       const finish = () => {
         sheet.remove();
-        window.removeEventListener('keydown', onEsc, true);
+        window.removeEventListener('keydown', onMoveKey, true);
         moving = null;
         lastKey = lastKey2 = null;
         if (wasPlaying) art.play();
         open(); view = back; render(); place();
       };
-      const onEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); finish(); } };
-      window.addEventListener('keydown', onEsc, true);
-      art.on('destroy', () => window.removeEventListener('keydown', onEsc, true));
-      bar.append(chip('Reset', false, () => { T.xy = null; applyLook(); }), chip('Done', true, finish));
-      sheet.appendChild(bar);
+      const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      const onMoveKey = ev => {
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); finish(); return; }
+        const d = KEYS[ev.key];
+        if (!d || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();      // not the player's seek or volume keys
+        const k = ev.shiftKey ? 10 : 1;
+        step(d[0] * k, d[1] * k);
+      };
+      window.addEventListener('keydown', onMoveKey, true);
+      art.on('destroy', () => window.removeEventListener('keydown', onMoveKey, true));
+      const row = el('div', 'display: flex; gap: 6px;');
+      row.append(chip('Reset', false, () => { T.xy = null; applyLook(); }),
+        chip('Centre', false, () => { const w = where(); put(w.p.width / 2, w.y); }),
+        chip('Done', true, finish));
+      const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const hint = el('div', 'max-width: 250px; padding: 3px 6px; border-radius: 3px; background: rgba(0,0,0,0.55); font-size: 11px; line-height: 1.3;',
+        touch ? 'Snaps to the centre and straight lines.' : 'Snaps to the centre and straight lines. Shift locks a direction, Alt drags freely, arrow keys nudge.');
+      bar.append(row, hint);
+      sheet.append(guideV, guideH, bar);
       sheet.onpointerdown = ev => {
-        const p = $player.getBoundingClientRect(), r = node.getBoundingClientRect();
+        const w = where();
         sheet.setPointerCapture(ev.pointerId);
-        from = { px: ev.clientX, py: ev.clientY, x: r.left + r.width / 2 - p.left, y: r.top + r.height / 2 - p.top };
+        from = { px: ev.clientX, py: ev.clientY, x: w.x, y: w.y };
       };
       sheet.onpointermove = ev => {
         if (!from || !sheet.hasPointerCapture(ev.pointerId)) return;
-        const p = $player.getBoundingClientRect(), r = node.getBoundingClientRect();
-        const clamp = (v, half, size) => Math.max(half, Math.min(size - half, v)) / size;
-        T.xy = { x: clamp(from.x + ev.clientX - from.px, r.width / 2, p.width), y: clamp(from.y + ev.clientY - from.py, r.height / 2, p.height) };
+        const { p, r } = where();
+        let cx = from.x + ev.clientX - from.px, cy = from.y + ev.clientY - from.py, gx = null, gy = null;
+        if (ev.shiftKey) {
+          if (Math.abs(cx - from.x) >= Math.abs(cy - from.y)) { cy = from.y; gy = from.y; } else { cx = from.x; gx = from.x; }
+        } else if (!ev.altKey) {
+          const near = (v, list) => list.reduce((best, g) => Math.abs(g - v) <= SNAP && (best == null || Math.abs(g - v) < Math.abs(best - v)) ? g : best, null);
+          gx = near(cx, [p.width / 2, from.x]);
+          gy = near(cy, [from.y]);
+          if (gx != null) cx = gx;
+          if (gy != null) cy = gy;
+        }
+        T.xy = { x: clamp(cx, r.width / 2, p.width), y: clamp(cy, r.height / 2, p.height) };
         applyLook();
+        guides(gx, gy);
       };
+      sheet.onpointerup = sheet.onpointercancel = () => { from = null; guides(null, null); };
       $player.appendChild(sheet);
     }
-    const kind = t => (t.fmt ? t.fmt.toUpperCase() : '') + (current === t && t.fmt === 'ass' ? (t.mode === 'styled' ? ' · styled' : ' · plain text') : '');
+    const kind = t => (t.fmt ? t.fmt.toUpperCase() : '') + (current === t && t.fmt === 'ass' ? (t.mode === 'styled' ? ' · styled' : ' · plain text' + (t.auto ? ' (automatic)' : '')) : '');
 
     function render() {
       panel.textContent = '';
@@ -1559,9 +1661,13 @@
         if (current) {
           const enc = SUB_ENCODINGS.find(x => x[0] === current.enc);
           item({ icon: 'file', label: 'Encoding', value: enc ? enc[1] : current.enc, to: 'encoding' });
-          if (current.fmt === 'ass') panel.appendChild(rowOf(el('span', LABEL, 'ASS'),
-            chip('Styled', S.render === 'styled', () => { S.render = 'styled'; jassubFailed = false; activate(current); }),
-            chip('Plain text', S.render === 'plain', () => { S.render = 'plain'; activate(current); })));
+          if (current.fmt === 'ass') {
+            const styledOn = S.render === 'styled' && !current.auto;
+            panel.appendChild(rowOf(el('span', LABEL, 'ASS'),
+              chip('Styled', styledOn, () => { S.render = 'styled'; current.forceStyled = true; jassubFailed = false; saveStyle(); activate(current); }),
+              chip('Plain text', !styledOn, () => { S.render = 'plain'; current.forceStyled = false; saveStyle(); activate(current); })));
+            if (current.auto) panel.appendChild(note('Plain text was chosen automatically: this file has characters the styled renderer cannot draw (for example Chinese, Japanese, Arabic or Hebrew). Styled forces it anyway.'));
+          }
         }
         panel.appendChild(statusEl);
         return;
