@@ -1850,7 +1850,15 @@
     function showTokenForm(note) {
       body.textContent = '';
       if (note) body.appendChild(line(note, 'margin: 0 0 6px; color: #b45309;'));
-      body.appendChild(line('Paste your own Febbox token (the value of your "ui" cookie). Log in at febbox.com and use your token extractor to copy it. It is stored only by your userscript manager and sent only to febbox.com.', 'margin: 0 0 8px; color: #333; font-size: 12px;'));
+      const help = line('Paste a Febbox token (the value of the "ui" cookie). Log in at febcloud.com and copy it with ', 'margin: 0 0 8px; color: #333; font-size: 12px;');
+      const extractor = document.createElement('a');
+      extractor.href = 'https://github.com/Myst1cX/febbox-token-extractor';
+      extractor.target = '_blank';
+      extractor.rel = 'noopener noreferrer';
+      extractor.textContent = 'Febbox Token Extractor';
+      extractor.style.cssText = 'color: #125784; text-decoration: underline;';
+      help.append(extractor, '. The token is stored only by the userscript manager and sent only to febbox.com and febcloud.com.');
+      body.appendChild(help);
       const input = document.createElement('input');
       input.value = getFebboxToken();
       input.autocomplete = 'off';
