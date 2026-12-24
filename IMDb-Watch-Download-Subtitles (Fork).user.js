@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.1.fork
+// @version      3.0.2.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -35,18 +35,15 @@
 // e. A rejected key, a reached request limit, or an unreachable service
 //    is now named in the menu, with the key form beneath it, instead of reading "No subtitles".
 //    A failed subtitle download shows an alert rather than saving the reply as a subtitle file.
-//    A Pro-only source and a key on hold are named as such, not reported as a rejected key.
-//    AI-translated results are listed under their language, after the others, and marked "AI".
 // f. Movie and episode pages now share one subtitle menu, which shows "Loading...", stays open when
 //    clicked inside, and does not send a second movie search while one is still loading.
 // g. An episode's own page (/title/tt…/ of a TV episode) now behaves like the episodes list: the series id,
 //    season and episode are read from the page (its /episodes link and S#.E# label), so all Watch sources,
 //    Download and Subs use the series.
-// h. Subs now opens two choices, Wyzie and Whisper. Whisper opens whisper-subs.html, where you pick your own
-//    video; the audio is extracted and transcribed entirely in your browser.
+// h. Subs now opens two choices, Wyzie and Whisper. Whisper opens whisper-subs.html, which saves your video's
+//    audio and shows the steps for making subtitles from it in PotPlayer.
 // i. Subtitles: all languages with a remembered picker, VTT/ASS as well as SRT, no 25-result limit,
-//    and downloads saved as raw data from https links only.
-// j. Watch and Download links use noopener/noreferrer; subtitle menus set explicit dark text.
+//    AI translations listed last and marked "AI", and downloads saved as raw data from https links only.
 
 (function () {
   'use strict';
@@ -216,7 +213,7 @@
       fontWeight: 'bold', fontSize: '13px',
       cursor: 'pointer', textAlign: 'center'
     });
-    btn.addEventListener('click', e => { e.stopPropagation(); window.open(url, '_blank', 'noopener,noreferrer'); });
+    btn.addEventListener('click', e => { e.stopPropagation(); window.open(url, '_blank'); });
     return btn;
   }
   function appendTmdbPlayers(dd, getUrl) {
@@ -282,9 +279,6 @@
     return url;
   }
   function describeError(status, json) {
-    const message = (json && json.message) || '';
-    if (status === 403 && /provider not available/i.test(message)) return 'Pro-only source';
-    if (status === 403 && /key on hold/i.test(message)) return 'Key on hold';
     if (status === 401 || status === 403) return 'Key rejected';
     if (status === 402 || status === 429) return 'Request limit reached';
     return (json && json.message) || `Subtitle service error (${status})`;
@@ -380,9 +374,9 @@
     msg.style.cssText = 'grid-column: span 2; font-size: 12px;';
     box.appendChild(msg);
   }
-  function addKeyForm(box, service, refresh) {
+  function addKeyForm(box, id, s, e) {
     const input = document.createElement('input');
-    input.value = GM_getValue(service.storageKey, '');
+    input.value = getWyzieKey();
     // Masked with CSS, never type=password, so password managers leave the field alone.
     const cssMask = !!window.CSS?.supports?.('-webkit-text-security', 'disc');
     let hidden = true;
@@ -396,7 +390,7 @@
     };
     input.autocomplete = 'off';
     input.spellcheck = false;
-    input.placeholder = `Paste ${service.name} API key`;
+    input.placeholder = 'Paste Wyzie API key';
     input.style.cssText = 'width: 100%; box-sizing: border-box; font-size: 12px; padding: 4px 26px 4px 4px; color: #111; background: #fff; border: 1px solid #ccc; border-radius: 4px;';
     applyMask();
     const save = document.createElement('button');
@@ -404,12 +398,12 @@
     save.style.cssText = 'padding: 4px; font-size: 12px; font-weight: bold; background: #125784; color: #fff; border: none; border-radius: 6px; cursor: pointer;';
     save.onclick = () => {
       if (!input.value.trim()) return;
-      GM_setValue(service.storageKey, input.value.trim());
-      refresh();
+      GM_setValue('wyzieKey', input.value.trim());
+      renderWyzie(box, id, s, e);
     };
     const help = document.createElement('a');
     help.textContent = 'Get a key';
-    help.href = service.helpUrl;
+    help.href = KEY_HELP_URL;
     help.target = '_blank';
     help.rel = 'noopener';
     help.style.cssText = 'align-self: stretch; display: flex; align-items: center; justify-content: center; padding: 4px; font-size: 12px; font-weight: bold; color: #125784; background: #e3eef6; border-radius: 6px; text-decoration: none;';
@@ -428,76 +422,52 @@
     };
     field.append(input, eye);
     box.append(field, save, help);
-    if (GM_getValue(service.storageKey, '')) {
+    if (getWyzieKey()) {
       const remove = document.createElement('button');
       remove.textContent = 'Remove saved key';
       remove.style.cssText = 'grid-column: span 2; background: none; border: none; color: #b91c1c; font-size: 10px; text-decoration: underline; cursor: pointer;';
       remove.onclick = () => {
-        GM_setValue(service.storageKey, '');
+        GM_setValue('wyzieKey', '');
         box.dataset.state = '';
-        refresh();
+        renderWyzie(box, id, s, e);
       };
       box.appendChild(remove);
     }
   }
-  const WYZIE = { name: 'Wyzie', storageKey: 'wyzieKey', helpUrl: KEY_HELP_URL };
   const WHISPER_PAGE_URL = 'https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html';
-  let viewCounter = 0;
-  // The source chooser is one narrow column like the Watch menu; key form and results use two columns.
-  function layoutSubs(box, compact) {
-    Object.assign(box.style, compact
-      ? { gridTemplateColumns: '1fr', gap: '0', padding: '4px', minWidth: '80px' }
-      : { gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px', padding: '6px', minWidth: '140px' });
-  }
-  // Clears the menu and draws the "Back" link. The returned token tells late replies if the view changed.
-  function startView(box, id, s, e) {
-    box.textContent = '';
-    box.dataset.state = '';
-    box.dataset.view = String(++viewCounter);
-    layoutSubs(box, false);
-    const back = document.createElement('button');
-    back.textContent = '‹ Back';
-    back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
-    back.onclick = () => renderSubs(box, id, s, e);
-    box.appendChild(back);
-    return box.dataset.view;
-  }
   function renderSubs(box, id, s, e) {
     box.textContent = '';
     box.dataset.state = '';
-    box.dataset.view = String(++viewCounter);
-    layoutSubs(box, true);
     [
-      { name: 'Wyzie', color: '#125784', textColor: '#bad8eb', open: renderWyzie },
-      { name: 'Whisper', color: '#0f766e', textColor: '#fff', open: openWhisper }
+      { name: 'Wyzie', color: '#125784', textColor: '#bad8eb', open: () => renderWyzie(box, id, s, e) },
+      { name: 'Whisper', color: '#0f766e', textColor: '#fff', open: () => window.open(WHISPER_PAGE_URL, '_blank', 'noopener') }
     ].forEach(option => {
       const btn = document.createElement('button');
       btn.textContent = option.name;
-      btn.style.cssText = `margin: 2px 0; padding: 4px 10px; background: ${option.color}; color: ${option.textColor}; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;`;
+      btn.style.cssText = `grid-column: span 2; padding: 4px 10px; background: ${option.color}; color: ${option.textColor}; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;`;
       btn.onclick = ev => {
         ev.stopPropagation();
-        option.open(box, id, s, e);
+        option.open();
       };
       box.appendChild(btn);
     });
   }
-  function openWhisper(box, id, s, e) {
-    const epTag = s && e ? `_S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}` : '';
-    window.open(`${WHISPER_PAGE_URL}?name=${encodeURIComponent(getCleanTitle() + epTag)}`, '_blank');
-  }
   function renderWyzie(box, id, s, e) {
-    const view = startView(box, id, s, e);
-    const refresh = () => renderWyzie(box, id, s, e);
-    if (!getWyzieKey()) return addKeyForm(box, WYZIE, refresh);
+    box.textContent = '';
+    if (!getWyzieKey()) return addKeyForm(box, id, s, e);
     box.dataset.state = 'loading';
     addSubMessage(box, 'Loading...');
     fetchWyzie(buildWyzieUrl(id, s, e), (subs, error) => {
-      if (box.dataset.view !== view) return; // the user went back or switched while this was loading
-      startView(box, id, s, e);
+      box.textContent = '';
       box.dataset.state = error ? '' : 'done';
+      const back = document.createElement('button');
+      back.textContent = '‹ Back';
+      back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
+      back.onclick = () => renderSubs(box, id, s, e);
+      box.appendChild(back);
       if (error) {
         addSubMessage(box, error);
-        return addKeyForm(box, WYZIE, refresh);
+        return addKeyForm(box, id, s, e);
       }
       if (!subs.length) addSubMessage(box, 'No subtitles');
       const baseName = getCleanTitle();
@@ -534,8 +504,9 @@
       change.textContent = 'Change key';
       change.style.cssText = 'grid-column: span 2; background: none; border: none; color: #666; font-size: 10px; text-decoration: underline; cursor: pointer;';
       change.onclick = () => {
-        startView(box, id, s, e);
-        addKeyForm(box, WYZIE, refresh);
+        box.textContent = '';
+        box.dataset.state = '';
+        addKeyForm(box, id, s, e);
       };
       box.appendChild(change);
     });
@@ -602,7 +573,6 @@
       btn.textContent = 'Download';
       btn.href = `https://dl.vidsrc.party/tv/${imdbId}/${ep.s}/${ep.e}`;
       btn.target = '_blank';
-      btn.rel = 'noopener noreferrer';
       Object.assign(btn.style, {
         position: 'absolute', right: '8px', bottom: '36px',
         padding: '4px 10px', background: '#125784', color: '#bad8eb',
@@ -700,7 +670,6 @@
       ? `https://dl.vidsrc.party/tv/${ep.seriesId}/${ep.s}/${ep.e}`
       : `https://dl.vidsrc.party/movie/${imdbId}`;
     btn.target = '_blank';
-    btn.rel = 'noopener noreferrer';
     Object.assign(btn.style, {
       fontFamily: 'Arial', position: 'fixed', bottom: '60px', right: '10px',
       padding: '10px 14px', background: '#125784', color: '#bad8eb',
