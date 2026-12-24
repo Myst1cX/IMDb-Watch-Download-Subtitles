@@ -125,8 +125,8 @@ $('drop').addEventListener('drop', e => {
   $('file').dispatchEvent(new Event('change'));
 });
 
-// Fast route: reads only what it needs and uses the browser's own audio decoders where it can.
-// Produces the same 16 kHz mono pieces as the FFmpeg route.
+// Extraction: runs in a worker, reads only what it needs and uses the browser's own audio decoders where it can
+// (AC-3 and DTS get add-on decoders). Produces 16 kHz mono 16-bit pieces that are joined into one WAV.
 function fastMain() {
   onmessage = async ({ data }) => {
     try {
@@ -142,7 +142,7 @@ function fastMain() {
       const { Input, ALL_FORMATS, BlobSource, AudioSampleSink } = Mediabunny;
       const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(data.file) });
       const tracks = await input.getAudioTracks();
-      // Track numbers must mean the same as in the list FFmpeg made.
+      // Track numbers must mean the same as in the list shown on the page.
       if (data.count && tracks.length !== data.count) throw new Error('It sees a different set of audio tracks.');
       const track = tracks[data.track];
       if (!track || !(await track.canDecode())) throw new Error('This audio format is not supported here.');
