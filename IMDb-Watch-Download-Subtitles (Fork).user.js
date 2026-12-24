@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.2.fork
+// @version      3.0.3.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -22,28 +22,29 @@
 // CAN BE FOUND AT: https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
 
 // WHAT THE FORK CHANGES:
-// Updates the download domain, reorganizes the TMDB watch sources, and reworks subtitles so each user
-// supplies their own Wyzie key and sees what went wrong when a search or download fails.
-// a. The movie and episode Download buttons now point to dl.vidsrc.party instead of dl.vidsrc.vip.
-// b. API (vaplayer.ru; VidAPI aka StreamIMDB source), Up (vidup.to) and Vidy (vidy.st) are added as watch sources, listed after Src, Rock and Fast.
-// c. Easy, King, Ify and Plus are kept in the code but moved under a collapsed "Discontinued" toggle,
-//    where they appear faded and struck through.
-// d. The built-in Wyzie key is gone. The Subs menu asks for the user's own key, links to Wyzie's key
-//    instructions, and stores it through the userscript manager (new GM_getValue and GM_setValue grants).
-//    The key can be changed or removed later. Its field is prefilled, never of type password, and masked
-//    with CSS (blurred on old browsers where that is unsupported), with an eye button to reveal it.
-// e. A rejected key, a reached request limit, or an unreachable service
-//    is now named in the menu, with the key form beneath it, instead of reading "No subtitles".
-//    A failed subtitle download shows an alert rather than saving the reply as a subtitle file.
-// f. Movie and episode pages now share one subtitle menu, which shows "Loading...", stays open when
-//    clicked inside, and does not send a second movie search while one is still loading.
-// g. An episode's own page (/title/tt…/ of a TV episode) now behaves like the episodes list: the series id,
-//    season and episode are read from the page (its /episodes link and S#.E# label), so all Watch sources,
-//    Download and Subs use the series.
-// h. Subs now opens two choices, Wyzie and Whisper. Whisper opens whisper-subs.html, which saves your video's
-//    audio and shows the steps for making subtitles from it in PotPlayer.
-// i. Subtitles: all languages with a remembered picker, VTT/ASS as well as SRT, no 25-result limit,
-//    AI translations listed last and marked "AI", and downloads saved as raw data from https links only.
+//
+// Watch and Download
+// a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip.
+// b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Up (vidup.to) and Vidy (vidy.st).
+// c. Easy, King, Ify and Plus are kept, faded and struck through, under a collapsed "Discontinued" toggle.
+// d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
+//
+// Subtitles
+// e. Subs offers two choices: Wyzie and Whisper.
+// f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
+//    removed, and is stored by the userscript manager.
+// g. All languages in one search, with a remembered language picker. SRT, VTT and ASS, no 25-result limit,
+//    and AI translations listed last.
+// h. Hovering or pressing and holding a subtitle shows a high-contrast popup with file name, format and source.
+// i. Downloads are saved as raw data, so non-English characters stay intact, and only from https links.
+// j. Errors (rejected key, request limit, unreachable service, failed download) are named instead of
+//    showing "No subtitles" or saving the reply as a subtitle file.
+// k. Movie and episode pages share one menu. "Loading..." now shows on the episodes list too, the menu stays
+//    open when clicked inside, and reopening it does not repeat a search that is still loading.
+//
+// Whisper page (whisper-subs.html)
+// l. Extracts your video's audio in the browser with Mediabunny, saves it as a 16 kHz mono WAV and shows
+//    the steps for making subtitles from it in PotPlayer. The file is not uploaded.
 
 (function () {
   'use strict';
@@ -335,6 +336,43 @@
     a.click();
     URL.revokeObjectURL(url);
   }
+  // Own tooltip: the browser's cannot be styled and does not show reliably on touch.
+  let tip = null;
+  function hideTip() {
+    tip?.remove();
+    tip = null;
+  }
+  function showTip(target, text) {
+    hideTip();
+    tip = document.createElement('div');
+    tip.className = 'sub-tip';
+    tip.textContent = text;
+    tip.style.cssText = 'position: fixed; z-index: 2147483647; max-width: 260px; padding: 6px 9px; background: #111; color: #fff; border: 1px solid #fff; border-radius: 6px; font: bold 12px/1.4 Arial; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.4);';
+    document.body.appendChild(tip);
+    const at = target.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    tip.style.left = `${Math.max(4, Math.min(at.left + at.width / 2 - width / 2, document.documentElement.clientWidth - width - 4))}px`;
+    tip.style.top = `${at.top >= height + 10 ? at.top - height - 6 : at.bottom + 6}px`;
+  }
+  // Mouse: hover. Touch: press and hold, which shows the tooltip without downloading.
+  function attachTip(btn, text) {
+    let timer = null;
+    let held = false;
+    const end = () => { clearTimeout(timer); hideTip(); };
+    btn.style.userSelect = 'none';
+    btn.style.setProperty('-webkit-touch-callout', 'none');
+    btn.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') showTip(btn, text); });
+    btn.addEventListener('pointerdown', ev => {
+      held = false;
+      if (ev.pointerType !== 'mouse') timer = setTimeout(() => { held = true; showTip(btn, text); }, 400);
+    });
+    btn.addEventListener('pointerup', ev => { if (ev.pointerType !== 'mouse') end(); });
+    btn.addEventListener('pointerleave', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('contextmenu', ev => { if (held) ev.preventDefault(); });
+    return () => { const wasHeld = held; held = false; end(); return wasHeld; };
+  }
   function createSubButton(index, url, fallbackName, s, e, source, fileName, format) {
     const btn = document.createElement('button');
     btn.textContent = `Sub ${index}`;
@@ -349,9 +387,10 @@
       fontSize: '12px',
       cursor: 'pointer'
     });
-    btn.title = [format.toUpperCase(), source && `Source: ${source}`].filter(Boolean).join(', ');
+    const dismissTip = attachTip(btn, [fileName, `Format: ${format.toUpperCase()}`, source && `Source: ${source}`].filter(Boolean).join('\n'));
     btn.onclick = ev => {
       ev.stopPropagation();
+      if (dismissTip()) return; // the press was held to read the tooltip
       fetchText(url, txt => {
         let filename;
         if (isSubf2m) {
@@ -436,6 +475,7 @@
   }
   const WHISPER_PAGE_URL = 'https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html';
   function renderSubs(box, id, s, e) {
+    hideTip();
     box.textContent = '';
     box.dataset.state = '';
     [
@@ -473,6 +513,7 @@
       const baseName = getCleanTitle();
       // All languages arrive in one search; the picker only filters them, so switching costs nothing.
       const list = document.createElement('div');
+      list.addEventListener('scroll', hideTip);
       list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 45vh; overflow-y: auto;';
       const picker = document.createElement('select');
       picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
@@ -484,6 +525,7 @@
       const saved = GM_getValue('subLang', 'en');
       picker.value = saved === '' || names.has(saved) ? saved : names.has('en') ? 'en' : '';
       const show = () => {
+        hideTip();
         list.textContent = '';
         const counters = {};
         subs.filter(sub => !picker.value || sub.lang === picker.value).sort((x, y) => x.ai - y.ai).forEach(sub => {
@@ -721,6 +763,7 @@
     document.body.appendChild(container);
   }
   function init() {
+    document.addEventListener('pointerdown', hideTip, true);
     const titleText = getTitleText();
     const isEpisodes = location.pathname.includes('/episodes');
     const isTvSeries = titleText.includes('TV Series') || titleText.includes('TV Mini Series');
