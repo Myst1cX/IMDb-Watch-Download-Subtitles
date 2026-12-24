@@ -474,7 +474,14 @@
     }
   }
   const WHISPER_PAGE_URL = 'https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html';
+  // The Wyzie/Whisper choice is as narrow as the Watch menu; the key form and results use two columns.
+  function layoutSubs(box, compact) {
+    Object.assign(box.style, compact
+      ? { gridTemplateColumns: '1fr', gap: '0', padding: '4px', minWidth: '80px' }
+      : { gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px', padding: '6px', minWidth: '140px' });
+  }
   function renderSubs(box, id, s, e) {
+    layoutSubs(box, true);
     hideTip();
     box.textContent = '';
     box.dataset.state = '';
@@ -484,7 +491,7 @@
     ].forEach(option => {
       const btn = document.createElement('button');
       btn.textContent = option.name;
-      btn.style.cssText = `grid-column: span 2; padding: 4px 10px; background: ${option.color}; color: ${option.textColor}; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;`;
+      btn.style.cssText = `margin: 2px 0; padding: 4px 10px; background: ${option.color}; color: ${option.textColor}; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;`;
       btn.onclick = ev => {
         ev.stopPropagation();
         option.open();
@@ -493,6 +500,7 @@
     });
   }
   function renderWyzie(box, id, s, e) {
+    layoutSubs(box, false);
     box.textContent = '';
     if (!getWyzieKey()) return addKeyForm(box, id, s, e);
     box.dataset.state = 'loading';
