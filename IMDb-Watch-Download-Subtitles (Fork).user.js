@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.7.fork
+// @version      3.0.8.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -56,9 +56,14 @@
 // e. Subs offers two choices: Wyzie and Whisper.
 // f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
 //    removed, and is stored by the userscript manager. A "Source" list marks each source Free or Pro and shows only
-//    the ones your key can use. Only the source you pick is searched; it starts on charlie.
-// g. All languages of the picked source in one search, with a remembered language picker. SRT, VTT and ASS, no 25-result limit,
-//    and AI translations listed last.
+//    the ones your key can use. Only the source you pick is searched. The list starts on "Pick a source…", so
+//    nothing is searched until you choose; the choice and its results are then kept until the player is closed
+//    (in the Subs button menu, until that menu is rebuilt). The Wyzie search screen and the Subs menu show how many
+//    requests your key has left (free keys: left today out of 1,000; other keys: just the count). It is read once per
+//    page load from Wyzie's free /usage (and once more after a free key's daily reset), then changes only from the
+//    balance header of each search and download, so it never costs a request or polls.
+// g. All languages of the picked source in one search, with a remembered language picker. SRT, VTT and ASS, no
+//    25-result limit, and AI translations listed last.
 // h. Hovering or pressing and holding a subtitle shows a high-contrast popup with file name, format and source.
 // i. Downloads are saved as raw data, so non-English characters stay intact, and only from https links.
 // j. Errors (rejected key, key on hold, Pro-only source, request limit, unreachable service, failed download) are named instead of
@@ -82,19 +87,19 @@
 // o. Subtitle menu (CC button, or C) in the style of ArtPlayer's settings: show or hide (V), First subtitle and
 //    Second subtitle. Reads SRT, VTT and ASS/SSA.
 // p. Each Track list has its own "Add subtitle", which fills that slot: search Wyzie (same key and language
-//    memory), load a file or paste an https link. Every added file stays listed for both. A file dropped on the
-//    video is listed, and shown only if nothing is selected.
+//    memory; both slots share the source you picked and its results), load a file or paste an https link. Every
+//    added file stays listed for both. A file dropped on the video is listed, and shown only if nothing is selected.
 // q. Double subtitles: the second is always plain text (even from an ASS file), at the top or bottom.
-// r. Each subtitle has its own delay, size, height, colour, edge (outline, box or none) and encoding. Z / X shift
-//    the first one by 0.1 s. Colours are presets or your own (picker with Done and Cancel, recent colours, and
-//    "Pick from screen" where the browser supports it).
+// r. Each subtitle has its own delay, size, height, colour, edge (outline, box or none; the box has its own opacity
+//    slider) and encoding. Z / X shift the first one by 0.1 s. Colours are presets or your own (picker with Done and
+//    Cancel, recent colours, and "Pick from screen" where the browser supports it).
 // s. "Move by dragging" in either subtitle's Appearance places it anywhere on the video, by mouse or touch.
 //    While dragging, it snaps softly to the centre and to straight lines from where you started (guide lines show;
 //    pull past them to go free). Shift locks one direction, Alt drags without snapping, the arrow keys nudge it, and
 //    Centre puts it back in the horizontal middle. The subtitle menu stays closed until you are done.
-// t. Remembered between sessions, for both subtitles: size, height, colour, edge, dragged position, and (second
-//    subtitle) top or bottom. Also the ASS Styled or Plain choice. Delay and loaded subtitle files are not remembered;
-//    they last only while the player is open.
+// t. Remembered between sessions, for both subtitles: size, height, colour, edge, box opacity, dragged position, and
+//    (second subtitle) top or bottom. Also the ASS Styled or Plain choice. Delay and loaded subtitle files are not
+//    remembered; they last only while the player is open.
 // u. ASS in the first slot is drawn with JASSUB (libass in WebAssembly) so fonts, colours and positions are kept,
 //    with a Plain text switch. Its worker, wasm and font are downloaded only when a styled ASS file is first shown,
 //    and are checked against pinned SHA-256 hashes. The only bundled font is Liberation Sans, so an ASS file with
@@ -726,6 +731,7 @@
       GM_xmlhttpRequest({
         method: 'GET', url, responseType: 'arraybuffer', anonymous: true, timeout: 30000,
         onload: r => {
+          noteWyzieBalance(r.responseHeaders);
           if (r.status >= 200 && r.status < 300 && r.response) return resolve(r.response);
           let json = null;
           try { json = JSON.parse(new TextDecoder().decode(r.response || new ArrayBuffer(0))); } catch {}
@@ -1057,7 +1063,7 @@
   // The subtitle button, panel, renderers and adjustments of the player.
   function buildSubtitlePanel(art, ctx, link) {
     const $player = art.template.$player;
-    const S = { delay: 0, size: 100, pos: 6, color: '#ffffff', look: 'outline', visible: true, render: 'styled' };
+    const S = { delay: 0, size: 100, pos: 6, color: '#ffffff', look: 'outline', bg: 72, visible: true, render: 'styled' };
     const tracks = [];
     let current = null;          // the active track, or null for Off
     let cues = [];
@@ -1068,7 +1074,7 @@
     let loadingToken = 0;
     let second = null;           // optional second track (double subtitles), always drawn as plain text
     let cues2 = [], maxDur2 = 0, lastKey2 = null;
-    const S2 = { delay: 0, size: 100, pos: 6, color: '#ffe14d', look: 'outline', place: 'top' };
+    const S2 = { delay: 0, size: 100, pos: 6, color: '#ffe14d', look: 'outline', bg: 72, place: 'top' };
     let moving = null;           // S or S2 while its subtitle is being dragged into place
     let delayUI = null;          // updates the delay slider without rebuilding the panel
     const COLORS = [['White', '#ffffff'], ['Yellow', '#ffe14d'], ['Cyan', '#6ee7ff'], ['Green', '#86efac']];
@@ -1091,14 +1097,15 @@
         if (inRange(v.pos, 0, 40)) T.pos = v.pos;
         if (typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color)) T.color = v.color.toLowerCase();
         if (LOOKS.some(l => l[0] === v.look)) T.look = v.look;
+        if (inRange(v.bg, 0, 100)) T.bg = v.bg;
         if (v.xy && inRange(v.xy.x, 0, 1) && inRange(v.xy.y, 0, 1)) T.xy = { x: v.xy.x, y: v.xy.y };
       });
       if (saved.second && (saved.second.place === 'top' || saved.second.place === 'bottom')) S2.place = saved.second.place;
       if (saved.first && (saved.first.render === 'styled' || saved.first.render === 'plain')) S.render = saved.first.render;
     }
     const styleSnapshot = () => JSON.stringify({
-      first: { size: S.size, pos: S.pos, color: S.color, look: S.look, xy: S.xy || null, render: S.render },
-      second: { size: S2.size, pos: S2.pos, color: S2.color, look: S2.look, place: S2.place, xy: S2.xy || null }
+      first: { size: S.size, pos: S.pos, color: S.color, look: S.look, bg: S.bg, xy: S.xy || null, render: S.render },
+      second: { size: S2.size, pos: S2.pos, color: S2.color, look: S2.look, bg: S2.bg, place: S2.place, xy: S2.xy || null }
     });
     restoreStyle();
     let styleSaved = styleSnapshot(), styleTimer = 0;
@@ -1155,11 +1162,11 @@
       for (let i = lo - 1; i >= 0 && cues[i].s + maxDur >= t; i--) if (cues[i].e > t) out.push(i);
       return out.reverse();
     }
-    function paint(target, list, idx, look) {
+    function paint(target, list, idx, look, bg) {
       target.textContent = '';
       idx.forEach(i => list[i].t.split('\n').forEach(line => {
         const row = el('div', 'text-align: center;');
-        const span = el('span', look === 'box' ? 'background: rgba(0,0,0,0.72); padding: 1px 8px; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone;' : '');
+        const span = el('span', look === 'box' ? `background: rgba(0,0,0,${(bg == null ? 72 : bg) / 100}); padding: 1px 8px; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone;` : '');
         span.appendChild(subLineNodes(line));
         row.appendChild(span);
         target.appendChild(row);
@@ -1175,10 +1182,10 @@
       const [k1, i1] = cueKey(S.visible && !(current && current.mode === 'styled'), cues, maxDur, S.delay);
       const sample = [{ t: 'Drag me into place' }];
       const [n1, l1, x1] = moving === S && !i1.length ? ['sample', sample, [0]] : [k1, cues, i1];
-      if (n1 !== lastKey) { lastKey = n1; paint(layer, l1, x1, S.look); }
+      if (n1 !== lastKey) { lastKey = n1; paint(layer, l1, x1, S.look, S.bg); }
       const [k2, i2] = cueKey(S.visible, cues2, maxDur2, S2.delay);
       const [n2, l2, x2] = moving === S2 && !i2.length ? ['sample', sample, [0]] : [k2, cues2, i2];
-      if (n2 !== lastKey2) { lastKey2 = n2; paint(layer2, l2, x2, S2.look); }
+      if (n2 !== lastKey2) { lastKey2 = n2; paint(layer2, l2, x2, S2.look, S2.bg); }
     }
     let raf = 0;
     const loop = () => { draw(); raf = requestAnimationFrame(loop); };
@@ -1379,9 +1386,12 @@
       panel.style.left = Math.max(10, Math.min(p.width - w - 10, b.left + b.width / 2 - p.left - w / 2)) + 'px';
     }
     art.on('resize', place);
-    const wyzieCache = new Map();    // search results, kept while the menu is open
+    // Search results and the picked source last until the player closes, and are shared by both subtitle slots, so
+    // closing and reopening the menu, or filling the second subtitle from the same source, asks nothing again.
+    const wyzieCache = new Map();
+    let wyzieSource = '';
     let wyzieTurn = 0;
-    function open() { wyzieCache.clear(); matchArtSettings(); try { art.setting.show = false; } catch {} view = 'main'; panel.style.display = 'block'; render(); place(); }
+    function open() { matchArtSettings(); try { art.setting.show = false; } catch {} view = 'main'; panel.style.display = 'block'; render(); place(); }
     function closePanel() { panel.style.display = 'none'; }
     function toggle() { if (moving) return; if (isOpen()) closePanel(); else open(); }   // no menu while a subtitle is being dragged
     function toggleVisible() { S.visible = !S.visible; lastKey = lastKey2 = null; syncStyled(); notice('Subtitles ' + (S.visible ? 'on' : 'off')); if (isOpen() && view === 'main') render(); }
@@ -1434,12 +1444,13 @@
       return b;
     }
     const PARENT = { first: 'main', two: 'main', add: 'main', search: 'add', url: 'add', tracks: 'first', timing: 'first', look: 'first', encoding: 'first', second: 'two', timing2: 'two', look2: 'two', encoding2: 'two' };
-    function head(text) {
+    function head(text, right) {
       const b = hover(el('button', ROW + ' position: sticky; top: 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-weight: bold;'));
       b.style.background = 'inherit';
       b.style.backdropFilter = 'blur(20px)';
       b.onmouseleave = () => { b.style.background = 'inherit'; };
       b.append(icon('back'), el('span', '', text));
+      if (right) b.append(right);
       b.onclick = () => { view = PARENT[view] || 'main'; render(); };
       panel.appendChild(b);
     }
@@ -1747,6 +1758,7 @@
         colors.appendChild(custom(two ? 'Second colour' : 'Colour', () => T.color, c => { T.color = c; }));
         panel.appendChild(colors);
         panel.appendChild(rowOf(el('span', LABEL, 'Edge'), ...LOOKS.map(([v, n]) => chip(n, T.look === v, () => { T.look = v; applyLook(); render(); }))));
+        if (T.look === 'box') panel.appendChild(slider('Opacity', 0, 100, 5, T.bg, v => { T.bg = v; applyLook(); }, v => v + '%'));
         if (two) panel.appendChild(rowOf(el('span', LABEL, 'Position'), ...[['top', 'Top', 6], ['bottom', 'Bottom', 16]].map(([v, n, pos]) => chip(n, !S2.xy && S2.place === v, () => { if (S2.place !== v) { S2.place = v; S2.pos = pos; } S2.xy = null; applyLook(); render(); }))));
         const fixed = !two && current && current.mode === 'styled';
         item({ icon: 'move', label: 'Move by dragging', sub: fixed ? 'Choose Plain text to move this ASS file' : '', value: T.xy ? 'Custom' : '', disabled: fixed, onClick: () => startMove(T) });
@@ -1768,7 +1780,8 @@
       panel.append(boxed(input, go), statusEl);
     }
     function renderSearch() {
-      head('Search (Wyzie)');
+      const badge = makeWyzieBadge('margin-left: auto; font-size: 12px; font-weight: normal; opacity: .7; font-variant-numeric: tabular-nums;');
+      head('Search (Wyzie)', badge);
       panel.appendChild(statusEl);
       const body = el('div');
       panel.appendChild(body);
@@ -1787,16 +1800,18 @@
       };
       async function run() {
         if (!getWyzieKey()) return keyForm('');
+        badge.refresh();
         body.textContent = '';
         body.appendChild(note('Loading…'));
         const turn = ++wyzieTurn;
         const stale = () => turn !== wyzieTurn || view !== 'search' || !body.isConnected;
         getWyzieSources(sources => {
           if (stale()) return;
-          const source = pickWyzieSource(sources);
-          const sourcePicker = makeSourcePicker(sources, source, run);
+          const source = chosenWyzieSource(sources, wyzieSource);
+          const sourcePicker = makeSourcePicker(sources, source, key => { wyzieSource = key; run(); });
           sourcePicker.style.cssText = FIELD;
           body.textContent = '';
+          if (!source) { body.append(boxed(sourcePicker)); return; }
           body.append(boxed(sourcePicker), note('Loading…'));
           searchWyzie(wyzieCache, buildWyzieUrl(ctx.id, ctx.tv ? ctx.s : '', ctx.tv ? ctx.e : '', source), (subs, error) => {
             if (stale()) return;
@@ -2166,6 +2181,7 @@
       method: 'GET',
       url,
       onload: r => {
+        noteWyzieBalance(r.responseHeaders);
         let json = null;
         try { json = JSON.parse(r.responseText); } catch {}
         if (Array.isArray(json)) {
@@ -2210,18 +2226,90 @@
       onerror: fallback
     });
   }
-  // The remembered source, or the default one if your key can no longer use it.
-  function pickWyzieSource(sources) {
-    const has = k => sources.some(x => x.key === k);
-    const saved = GM_getValue('subSource', WYZIE_DEFAULT_SOURCE);
-    return has(saved) ? saved : has(WYZIE_DEFAULT_SOURCE) ? WYZIE_DEFAULT_SOURCE : sources[0].key;
+  // The source picked in this player or menu, or '' (nothing searched yet) if none was picked or your key cannot use it.
+  function chosenWyzieSource(sources, key) {
+    return key && sources.some(x => x.key === key) ? key : '';
+  }
+  // Requests left on the Wyzie key. GET /usage is free (it costs no requests) and is read once per page load, plus once
+  // more only if a free key's daily reset time has passed. After that the X-Wyzie-Balance header of every search and
+  // download is the only thing that changes the number: no timer, no polling, no extra request.
+  const wyzieUsage = { key: '', data: null, asked: false, asking: false, retryAt: 0, listeners: new Set() };
+  const wyzieNum = v => Number(v).toLocaleString();
+  function wyzieUsageNotify() { wyzieUsage.listeners.forEach(fn => { try { fn(); } catch {} }); }
+  function wyzieUsageText() {
+    const d = wyzieUsage.data;
+    if (!d || wyzieUsage.key !== getWyzieKey() || !Number.isFinite(d.balance)) return '';
+    return d.limit ? `${wyzieNum(d.balance)}/${wyzieNum(d.limit)}` : wyzieNum(d.balance);
+  }
+  function wyzieUsageTip() {
+    const d = wyzieUsage.data;
+    if (!d || !d.limit) return 'Wyzie requests left on this key';
+    // reset_at is a unix time; the browser shows it in this device's own time zone and clock format.
+    const at = d.reset && d.reset * 1000 > Date.now() ? new Date(d.reset * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    return 'Wyzie requests left today' + (at ? ` (resets at ${at})` : '');
+  }
+  function refreshWyzieUsage() {
+    const key = getWyzieKey();
+    if (!key) return;
+    if (wyzieUsage.key !== key) Object.assign(wyzieUsage, { key, data: null, asked: false, retryAt: 0 });
+    const d = wyzieUsage.data;
+    const resetPassed = !!(d && d.reset && Date.now() > d.reset * 1000);     // a new day: the old number is no longer true
+    if (wyzieUsage.asking || Date.now() < wyzieUsage.retryAt || (wyzieUsage.asked && !resetPassed)) return;
+    wyzieUsage.asked = wyzieUsage.asking = true;
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url: `https://sub.wyzie.io/usage?key=${encodeURIComponent(key)}&days=1`,
+      onload: r => {
+        wyzieUsage.asking = false;
+        if (getWyzieKey() !== key) return;
+        let j = null;
+        try { j = JSON.parse(r.responseText); } catch {}
+        if (r.status === 200 && j && Number.isFinite(j.balance)) {
+          wyzieUsage.data = { balance: j.balance, limit: j.key_type === 'free' ? (j.daily_limit || 1000) : null, reset: j.reset_at || null };
+        } else if (r.status >= 400 && r.status < 500) wyzieUsage.retryAt = Date.now() + 10 * 60000;   // refused (for example a browser-safe key): 'asked' stays true, so it is not asked again on this page load
+        wyzieUsageNotify();
+      },
+      onerror: () => { wyzieUsage.asking = wyzieUsage.asked = false; }     // not reached: the next time the view opens may try again
+    });
+  }
+  // Called with the response headers of every Wyzie search and download. subFetchBuffer also passes other https
+  // downloads (a pasted subtitle link) through here; only a Wyzie server sends these headers, and they only move
+  // the number shown, nothing that is downloaded or run.
+  function noteWyzieBalance(headersText) {
+    const bal = /^x-wyzie-balance:\s*(-?\d+)/im.exec(headersText || '');
+    if (!bal || wyzieUsage.key !== getWyzieKey()) return;
+    const plan = (/^x-wyzie-plan:\s*(\w+)/im.exec(headersText) || [])[1];
+    if (wyzieUsage.data) wyzieUsage.data.balance = +bal[1];
+    else if (plan) wyzieUsage.data = { balance: +bal[1], limit: plan === 'free' ? 1000 : null, reset: null };
+    wyzieUsageNotify();
+  }
+  function makeWyzieBadge(css) {
+    const b = document.createElement('span');
+    b.style.cssText = css;
+    let seen = false;
+    const paint = () => {
+      const t = wyzieUsageText();
+      b.textContent = t;
+      b.title = t ? wyzieUsageTip() : '';
+      b.style.display = t ? '' : 'none';
+    };
+    const listener = () => {
+      if (b.isConnected) seen = true;
+      else if (seen) { wyzieUsage.listeners.delete(listener); return; }
+      paint();
+    };
+    wyzieUsage.listeners.add(listener);
+    b.refresh = () => { refreshWyzieUsage(); paint(); };
+    b.refresh();
+    return b;
   }
   function makeSourcePicker(sources, current, onPick) {
     const sel = document.createElement('select');
     sel.title = 'Source';
+    if (!current) sel.add(new Option('Pick a source…', ''));
     sources.forEach(x => sel.add(new Option(['Source: ' + x.key, x.tier === 'paid' ? 'Pro' : 'Free', WYZIE_SOURCE_NOTES[x.key]].filter(Boolean).join(' · '), x.key)));
     sel.value = current;
-    sel.onchange = () => { GM_setValue('subSource', sel.value); onPick(); };
+    sel.onchange = () => onPick(sel.value);
     return sel;
   }
   // Searches one source. A successful answer is kept in the given cache, so switching back does not ask again.
@@ -2239,6 +2327,7 @@
       url,
       responseType: 'blob',
       onload: r => {
+        noteWyzieBalance(r.responseHeaders);
         if (r.status === 200) return cb(r.response);
         const fail = body => {
           let json = null;
@@ -2426,23 +2515,46 @@
     const turn = box.wyzieTurn = (box.wyzieTurn || 0) + 1;          // a slower, older search must not overwrite a newer one
     // Still the latest search, and the box has not moved on to another screen since.
     const stale = () => turn !== box.wyzieTurn || box.dataset.state !== 'loading';
+    const makeTop = () => {
+      const top = document.createElement('div');
+      top.style.cssText = 'grid-column: span 2; display: flex; justify-content: space-between; align-items: center; gap: 8px;';
+      const back = document.createElement('button');
+      back.textContent = '‹ Back';
+      back.style.cssText = 'background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
+      back.onclick = () => renderSubs(box, id, s, e);
+      top.append(back, makeWyzieBadge('font-size: 11px; color: #666; font-variant-numeric: tabular-nums;'));
+      return top;
+    };
+    const makeChangeKey = () => {
+      const change = document.createElement('button');
+      change.textContent = 'Change key';
+      change.style.cssText = 'grid-column: span 2; background: none; border: none; color: #666; font-size: 10px; text-decoration: underline; cursor: pointer;';
+      change.onclick = () => {
+        box.textContent = '';
+        box.dataset.state = '';
+        addKeyForm(box, id, s, e);
+      };
+      return change;
+    };
     getWyzieSources(sources => {
       if (stale()) return;
-      const source = pickWyzieSource(sources);
-      const sourcePicker = makeSourcePicker(sources, source, () => renderWyzie(box, id, s, e));
+      const source = chosenWyzieSource(sources, box.wyzieSource);
+      const sourcePicker = makeSourcePicker(sources, source, key => { box.wyzieSource = key; renderWyzie(box, id, s, e); });
       sourcePicker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
       box.textContent = '';
+      if (!source) {
+        // Nothing is searched until a source is picked; the state keeps this screen if the menu is closed and reopened.
+        box.dataset.state = 'pick';
+        box.append(makeTop(), sourcePicker, makeChangeKey());
+        return;
+      }
       box.appendChild(sourcePicker);
       addSubMessage(box, 'Loading...');
       searchWyzie(cache, buildWyzieUrl(id, s, e, source), (subs, error) => {
         if (stale()) return;
         box.textContent = '';
         box.dataset.state = error ? '' : 'done';
-        const back = document.createElement('button');
-        back.textContent = '‹ Back';
-        back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
-        back.onclick = () => renderSubs(box, id, s, e);
-        box.appendChild(back);
+        box.appendChild(makeTop());
         if (error !== 'Key rejected') box.appendChild(sourcePicker);
         if (error) {
           addSubMessage(box, error);
@@ -2482,15 +2594,7 @@
           show();
           box.append(picker, list);
         }
-        const change = document.createElement('button');
-        change.textContent = 'Change key';
-        change.style.cssText = 'grid-column: span 2; background: none; border: none; color: #666; font-size: 10px; text-decoration: underline; cursor: pointer;';
-        change.onclick = () => {
-          box.textContent = '';
-          box.dataset.state = '';
-          addKeyForm(box, id, s, e);
-        };
-        box.appendChild(change);
+        box.appendChild(makeChangeKey());
       });
     });
   }
