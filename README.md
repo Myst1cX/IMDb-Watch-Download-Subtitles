@@ -15,8 +15,8 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 - Play Febbox streams in a built-in player that resumes where you left off.
 - Search Wyzie subtitles by source, in all languages (SRT, VTT and ASS).
 - Search OpenSubtitles without an API key.
-- Load, download or remove subtitles from the player's subtitle menu.
-- Show two subtitles at once, with separate delay and appearance settings.
+- In the Feb player, load or download subtitles from its subtitle menu.
+- In the Feb player, show two subtitles at once, with separate delay and appearance settings.
 - Extract a video's audio in your browser to create subtitles with Whisper.
 
 ## Installation
