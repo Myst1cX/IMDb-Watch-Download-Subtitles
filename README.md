@@ -6,7 +6,8 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 - Watch and download movies and episodes from several sources.
 - Play Febbox streams in a built-in player that resumes where you left off.
-- Search Wyzie subtitles in all languages (SRT, VTT and ASS).
+- Search Wyzie subtitles by source, in all languages (SRT, VTT and ASS).
+- Load or download subtitles from the player's subtitle menu.
 - Show two subtitles at once, with separate delay and appearance settings.
 - Extract a video's audio in your browser to create subtitles with Whisper.
 
@@ -23,12 +24,20 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 1. Install [Febbox Token Extractor](https://github.com/Myst1cX/febbox-token-extractor).
 2. Log in at [febcloud.com](https://www.febcloud.com/) and copy your token.
-3. On IMDb, click **Feb** and paste the token.
+3. On IMDb, click **Feb**, paste the token and click **Save and continue**.
+4. Click **Find on ShowBox**, or paste a Febbox share link and click **Use link**.
 
 ### Wyzie subtitles
 
 1. Get an [API key](https://docs.wyzie.io/subs/usage/api-keys).
 2. On IMDb, click **Subs**, choose **Wyzie** and enter the key.
+3. Pick a source. The list shows the sources your key can use, and the menu shows how many requests you have left.
+
+## Player subtitles
+
+Click **CC** (or press **C**) in the player, open **First subtitle** or **Second subtitle**, then **Track** and **Add subtitle**. You can search Wyzie, load a file or paste a link. You can also drop a subtitle file onto the video.
+
+To save a subtitle without changing it, click the download button next to a search result or a listed track. Saving a search result does not load it.
 
 ## Whisper subtitles
 
