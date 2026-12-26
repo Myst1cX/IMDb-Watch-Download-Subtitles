@@ -30,12 +30,13 @@
 // @downloadURL  https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Fork).user.js
 // ==/UserScript==
 
-// THIS USERSCRIPT IS NO LONGER AVAILABLE ON GREASYFORK - I REUPLOADED IT HERE AND REDIRECTED THE RAW URLS TO THIS GITHUB REPO. THE ORIGINAL AUTHOR IS CREDITED IN THE METADATA.
-// ORIGINAL LINK: https://greasyfork.org/en/scripts/569920-imdb-watch-download-subtitles/versions
-// CAN BE FOUND AT: https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
+// THE ORIGINAL USERSCRIPT IS NO LONGER AVAILABLE ON GREASYFORK - I REUPLOADED IT AND REDIRECTED THE RAW URLS TO MY GITHUB REPO. THE ORIGINAL AUTHOR IS CREDITED IN THE METADATA.
+// OLD LINK TO THE ORIGINAL USERSCRIPT: https://greasyfork.org/en/scripts/569920-imdb-watch-download-subtitles/versions
+// ARCHIVED AT: https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles (Original).user.js
 
-// WHAT THE FORK CHANGES:
-//
+// THIS USERSCRIPT IS A FORK OF THE ORIGINAL.
+// WHAT THE FORK VERSION CHANGES:
+
 // Watch and Download
 // a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
