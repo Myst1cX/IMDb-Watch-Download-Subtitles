@@ -1,11 +1,13 @@
 # IMDb Watch, Download & Subtitles (Fork)
 
+LATEST VERSION: v3.0.14.fork
+
 A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages, with a companion page that extracts audio from videos for Whisper subtitles.
 
 ## Features
 
 - Watch movies and episodes from several sources.
-- Download movies and episodes through VidSrc or Streamrip.
+- Download movies and episodes through VidSrc, Nxsha or Streamrip.
 - Play Febbox streams in a built-in player that resumes where you left off.
 - Search Wyzie subtitles by source, in all languages (SRT, VTT and ASS).
 - Search OpenSubtitles without an API key.
@@ -22,7 +24,7 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 ## Downloading
 
-Click **Download** on a title page or an episode, then choose **VidSrc** or **Streamrip**. 
+Click **Download** on a title page or an episode, then choose **VidSrc**, **Nxsha** or **Streamrip**.
 
 ## Setup
 
