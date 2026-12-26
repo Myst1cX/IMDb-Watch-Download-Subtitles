@@ -77,4 +77,4 @@ The [`other-imdb-scripts`](other-imdb-scripts) folder contains smaller IMDb user
 
 Original script by [mrrobot](https://greasyfork.org/en/users/1083784-mrrobot), forked by Myst1cX. Released under the [MIT License](LICENSE).
 
-- OpenSubtitles results come through Stremio's public OpenSubtitles v3 add-on, with subtitles from [OpenSubtitles](https://www.opensubtitles.org/).
+OpenSubtitles results come through Stremio's public OpenSubtitles v3 add-on, with subtitles from [OpenSubtitles](https://www.opensubtitles.org/).
