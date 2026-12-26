@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.13.fork
+// @version      3.0.14.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -40,9 +40,12 @@
 // WHAT THE FORK VERSION CHANGES:
 
 // Watch and Download
-// a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
+// a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
-//    token, entered like the Wyzie key), Up (vidup.to) and Vidy (vidy.st).
+//    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
+//    a Download button that lists the files found for the title), Cine (cinesrc.st), Next (vidnext.pro), Wave
+//    (embedwave.cc) and Nxsha (nxsha.space). Rift, Cine, Next and Wave use TMDB ids, so their buttons are added after the
+//    TMDB lookup. Nxsha uses the IMDb id, so its button is added right away, with no lookup.
 //    Feb opens a popup where you first pick the source: ShowBox, the share saved for this title, or a share link you
 //    paste. Nothing is looked up before you choose. It then lists every quality, each with Watch (plays in the page),
 //    Download (opens the m3u8/mp4 link) and Copy. Links are never opened by themselves. Its footer links (Change
@@ -233,6 +236,12 @@
       name: 'API', color: '#d97706', textColor: '#fff',
       movie: id => `https://vaplayer.ru/embed/movie/${id}`,
       tv: (id, s, e) => `https://vaplayer.ru/embed/tv/${id}/${s}/${e}`
+    },
+    {
+      // Nxsha: takes IMDb or TMDB ids, no key. sub=en prefers English subtitles; disable_app_ad hides its app advert.
+      name: 'Nxsha', color: '#C026D3', textColor: '#fff',
+      movie: id => `https://nxsha.space/embed/movie/${id}?sub=en&disable_app_ad=true`,
+      tv: (id, s, e) => `https://nxsha.space/embed/tv/${id}/${s}/${e}?sub=en&disable_app_ad=true`
     }
   ];
   const PLUS_PARAMS = 'autoplay=true&autonext=false&nextbutton=true&poster=true&title=true' +
@@ -254,6 +263,30 @@
       name: 'Vidy', color: '#DC2626', textColor: '#fff',
       movie: id => `https://www.vidy.st/movie/${id}?color=DC2626`,
       tv: (id, s, e) => `https://www.vidy.st/tv/${id}/${s}/${e}?color=DC2626&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true`
+    },
+    {
+      // VidRift: TMDB ids, no key. download=1 adds the player's own Download button (the files found for the title).
+      name: 'Rift', color: '#7C3AED', textColor: '#fff',
+      movie: id => `https://embed.vidrift.net/embed/movie/${id}?brandColor=7C3AED&download=1`,
+      tv: (id, s, e) => `https://embed.vidrift.net/embed/tv/${id}/${s}/${e}?brandColor=7C3AED&download=1`
+    },
+    {
+      // CineSrc: TMDB ids, no key. Its "febbox" parameter is deliberately not used: it would hand your Febbox token to a third party.
+      name: 'Cine', color: '#0891B2', textColor: '#fff',
+      movie: id => `https://cinesrc.st/embed/movie/${id}?color=%230891B2`,
+      tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}&color=%230891B2`
+    },
+    {
+      // VidNext: TMDB ids, no key. TV adds the episode list and auto-next.
+      name: 'Next', color: '#16A34A', textColor: '#fff',
+      movie: id => `https://vidnext.pro/movie/${id}?theme=16A34A`,
+      tv: (id, s, e) => `https://vidnext.pro/tv/${id}/${s}/${e}?theme=16A34A&episodes=1&autonext=1`
+    },
+    {
+      // EmbedWave: TMDB ids only, no key. Left on its default server; "nobrand" is reserved for its partners, so not used.
+      name: 'Wave', color: '#2563EB', textColor: '#fff',
+      movie: id => `https://embedwave.cc/embed/movie/${id}`,
+      tv: (id, s, e) => `https://embedwave.cc/embed/tv/${id}/${s}/${e}`
     },
     {
       name: 'Easy', color: '#125784', textColor: '#fff', deprecated: true,
@@ -2895,6 +2928,8 @@
     const tail = ep ? `tv/${ep.seriesId}/${ep.s}/${ep.e}` : `movie/${imdbId}`;
     const dd = makePlayerDropdown(`position: absolute; ${place}`);
     dd.appendChild(createPlayerBtn('VidSrc', '#125784', '#bad8eb', `https://dl.vidsrc.party/${tail}`));
+    // Nxsha: its own download endpoint (/dl/movie/{id} or /dl/tv/{id}/{s}/{e}); it takes the IMDb id, so no lookup is needed.
+    dd.appendChild(createPlayerBtn('Nxsha', '#C026D3', '#fff', `https://nxsha.space/dl/${tail}`));
     const wait = document.createElement('button');
     wait.textContent = 'Streamrip…';
     wait.disabled = true;
