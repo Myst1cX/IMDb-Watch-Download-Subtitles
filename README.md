@@ -46,13 +46,22 @@ Click **Download** on a title page or an episode, then choose **VidSrc**, **Nxsh
 
 No API key needed. Click **Subs**, choose **OpenSubtitles**, pick a language and download your chosen subtitle.
 
-## Player subtitles
+## Subtitles in the Feb player
 
-Click **CC** (or press **C**) in the player, open **First subtitle** or **Second subtitle**, then **Track** and **Add subtitle**. You can search Wyzie or OpenSubtitles, load a file or paste a link. You can also drop a subtitle file onto the video.
+These controls are in the built-in player that opens when you click **Watch** on a Feb quality. The other sources open their own players.
 
-To save a subtitle without changing it, click the download button next to a search result or a listed track. Saving a search result does not load it.
+Click **CC** (or press **C**), open **First subtitle** or **Second subtitle**, then choose **Track** and **Add subtitle**. Pick one of:
 
-To remove a loaded track, click the trash button next to it under **Track**.
+- **Search Wyzie** (needs an API key)
+- **Search OpenSubtitles** (no key needed)
+- **Load file** from your computer
+- **From link**, to paste a subtitle link
+
+You can also drop a subtitle file onto the video.
+
+To save a subtitle file to your computer, click the download button next to a search result or next to a track. This only saves the file. It does not load the subtitle into the player.
+
+To remove a track from the player, click the trash button next to it under **Track**.
 
 ## Whisper subtitles
 
