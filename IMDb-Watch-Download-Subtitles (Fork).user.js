@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.11.fork
+// @version      3.0.12.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -20,6 +20,8 @@
 // @connect      www.febbox.com
 // @connect      www.febcloud.com
 // @connect      sub.wyzie.io
+// @connect      opensubtitles-v3.strem.io
+// @connect      subs5.strem.io
 // @connect      *
 // @require      https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js#sha256=cfc70cc9e9fc63d071919e087670abc760c8fd1bc889b88588026e4d22193bbe
 // @require      https://cdn.jsdelivr.net/npm/artplayer@5.4.0/dist/artplayer.js#sha256=f1db1fa3406aa6d41baa7c554749429a8e79f99d56a794bde23345eb9c07573f
@@ -53,7 +55,7 @@
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
 // Subtitles
-// e. Subs offers two choices: Wyzie and Whisper.
+// e. Subs offers three choices: Wyzie, OpenSubtitles (no key; a language picker and download buttons) and Whisper.
 // f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
 //    removed, and is stored by the userscript manager. A "Source" list marks each source Free or Pro and shows only
 //    the ones your key can use. Only the source you pick is searched. The list starts on "Pick a source…", so
@@ -69,7 +71,8 @@
 // j. Errors (rejected key, key on hold, Pro-only source, request limit, unreachable service, failed download) are named instead of
 //    showing "No subtitles" or saving the reply as a subtitle file.
 // k. Movie and episode pages share one menu. "Loading..." now shows on the episodes list too, the menu stays
-//    open when clicked inside, and reopening it does not repeat a search that is still loading.
+//    open when clicked inside, and reopening it does not repeat a search that is still loading. The Wyzie and
+//    OpenSubtitles result lists draw their own scrollbar, which looks the same whether or not the mouse is on it.
 //
 // Whisper page (whisper-subs.html)
 // l. Whisper opens a separate page (whisper-subs.html, on this project's GitHub Pages) in a new tab. Choose a video
@@ -89,8 +92,8 @@
 // o. Subtitle menu (CC button, or C) in the style of ArtPlayer's settings: show or hide (V), First subtitle and
 //    Second subtitle. Reads SRT, VTT and ASS/SSA.
 // p. Each Track list has its own "Add subtitle", which fills that slot: search Wyzie (same key and language
-//    memory; both slots share the source you picked and its results), load a file or paste an https link. Every
-//    added file stays listed for both. A file dropped on the video is listed, and shown only if nothing is selected.
+//    memory; both slots share the source you picked and its results), search OpenSubtitles (w), load a file or paste an
+//    https link. Every added file stays listed for both. A file dropped on the video is listed, and shown only if nothing is selected.
 // q. Double subtitles: the second is always plain text (even from an ASS file), at the top or bottom.
 // r. Each subtitle has its own delay, size, height, colour, edge (outline, box or none; the box has its own opacity
 //    slider) and encoding. Z / X shift the first one by 0.1 s. Colours are presets or your own (picker with Done and
@@ -111,7 +114,13 @@
 // v. In the player's subtitle menu, a Download button sits at the right of every Wyzie search result (it downloads
 //    the file without loading it) and of every listed track (it saves the file as it was loaded). Both save the
 //    original bytes, so non-English characters stay intact, and add .srt, .vtt or .ass if the name has no extension.
-//    In the search screen, the source and language pickers now stay at the top while the results scroll.
+//    In both search screens (Wyzie and OpenSubtitles), the title and pickers stay at the top and only the results
+//    scroll, below them.
+// w. "Add subtitle" also has "Search OpenSubtitles", below Wyzie. It needs no key: it asks Stremio's public
+//    OpenSubtitles add-on for the movie or episode being played. It has a remembered language picker, and each result
+//    can be loaded or downloaded.
+// x. Each track under "Track" has a remove button before its download button. It takes the file off both Track menus
+//    (and off the screen if it was showing). Search results are not affected.
 
 (function () {
   'use strict';
@@ -1331,6 +1340,16 @@
       else { notice('Added: ' + name); render(); }
       return track;
     }
+    // Takes a track off both Track menus. The search results it came from are not touched.
+    function removeTrack(track) {
+      const i = tracks.indexOf(track);
+      if (i < 0) return;
+      tracks.splice(i, 1);
+      const top = panel.scrollTop;
+      if (track === second) setSecond(null);
+      if (track === current) activate(null); else render();
+      panel.scrollTop = top;
+    }
     function applyDelay() {
       if (jassub) { jassub.timeOffset = -S.delay; refreshStyled(); }
       lastKey = null;
@@ -1434,7 +1453,7 @@
       reset: 'M4 4v6h6M5 10a8 8 0 1 1-1 5', cc: 'M3 5h18v14H3zM7 14h4M13 14h4M7 11h2M11 11h6', second: 'M3 4h18v16H3zM7 8h10M7 16h10',
       time: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2', look: 'M5 19L12 5l7 14M8 14h8', add: 'M12 4v12M6 10l6-6 6 6M4 20h16',
       search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM16 16l5 5', file: 'M6 3h8l5 5v13H6zM14 3v5h5', link: 'M10 14l4-4M8 11l-3 3a4 4 0 0 0 5 5l3-3M16 13l3-3a4 4 0 0 0-5-5l-3 3',
-      close: 'M6 6l12 12M18 6L6 18', download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+      close: 'M6 6l12 12M18 6L6 18', download: 'M12 4v11M7 11l5 5 5-5M5 20h14', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
       move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
       eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z'
     };
@@ -1472,20 +1491,24 @@
       if (o.to) b.appendChild(icon('next', 14));
       b.onclick = o.onClick || (() => { view = o.to; render(); });
       if (o.disabled) { b.disabled = true; b.style.opacity = '.4'; }
-      if (!o.action) { panel.appendChild(b); return b; }
-      // A second button at the right of the row (a button cannot sit inside a button, so the row becomes a pair).
+      const actions = o.actions || (o.action ? [o.action] : []);
+      if (!actions.length) { panel.appendChild(b); return b; }
+      // More buttons at the right of the row (a button cannot sit inside a button, so the row becomes a group).
       const wrap = el('div', 'display: flex; align-items: center; width: 100%;');
       b.style.width = 'auto'; b.style.flex = '1'; b.style.minWidth = '0'; b.style.paddingRight = '4px';
-      const act = hover(el('button', 'display: flex; flex: none; padding: 8px; margin-right: 2px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer;'));
-      act.title = o.action.title;
-      act.setAttribute('aria-label', o.action.title);
-      act.appendChild(icon(o.action.icon, 16));
-      act.onclick = ev => { ev.stopPropagation(); o.action.onClick(); };
-      wrap.append(b, act);
+      wrap.append(b);
+      actions.forEach(a => {
+        const act = hover(el('button', 'display: flex; flex: none; padding: 8px; margin-right: 2px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer;'));
+        act.title = a.title;
+        act.setAttribute('aria-label', a.title);
+        act.appendChild(icon(a.icon, 16));
+        act.onclick = ev => { ev.stopPropagation(); a.onClick(); };
+        wrap.append(act);
+      });
       panel.appendChild(wrap);
       return wrap;
     }
-    const PARENT = { first: 'main', two: 'main', add: 'main', search: 'add', url: 'add', tracks: 'first', timing: 'first', look: 'first', encoding: 'first', second: 'two', timing2: 'two', look2: 'two', encoding2: 'two' };
+    const PARENT = { first: 'main', two: 'main', add: 'main', search: 'add', opensubs: 'add', url: 'add', tracks: 'first', timing: 'first', look: 'first', encoding: 'first', second: 'two', timing2: 'two', look2: 'two', encoding2: 'two' };
     function head(text, right) {
       const b = hover(el('button', ROW + ' position: sticky; top: 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-weight: bold;'));
       b.style.background = 'inherit';
@@ -1497,6 +1520,20 @@
       panel.appendChild(b);
     }
     const note = text => el('div', 'padding: 4px 12px 8px; font-size: 11px; opacity: .6;', text);
+    // Gives a results list its own scroll area under the header and pickers, so rows never pass behind them.
+    function scrollOnly(list, bar) {
+      list.style.overflowY = 'auto';
+      list.style.overscrollBehavior = 'contain';
+      list.style.scrollbarWidth = 'thin';
+      const fit = () => {
+        if (!list.isConnected) return watch.disconnect();
+        if (!list.offsetParent) return;        // the menu is closed
+        list.style.maxHeight = Math.max(80, $player.clientHeight - 64 - list.offsetTop) + 'px';     // 64 as in the panel's max-height
+      };
+      const watch = new ResizeObserver(fit);
+      watch.observe($player); watch.observe(bar);
+      fit();
+    }
     if (!febStylesAdded) GM_addStyle(`.feb-range{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;cursor:pointer}
       .feb-hue{-webkit-appearance:none;appearance:none;height:10px;margin:0;border-radius:5px;background:linear-gradient(to right,red,yellow,lime,aqua,blue,magenta,red);cursor:pointer}
       .feb-hue::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:transparent;box-shadow:0 0 2px #000}
@@ -1696,6 +1733,7 @@
       statusEl = el('div', 'padding: 6px 12px; color: #fcd34d; font-size: 12px;', statusText);
       statusEl.style.display = statusText ? '' : 'none';
       if (view === 'search') return renderSearch();
+      if (view === 'opensubs') return renderOpenSubs();
       if (view === 'url') return renderUrl();
       if (view === 'color') return renderColor();
       if (view === 'encoding' || view === 'encoding2') {
@@ -1717,7 +1755,9 @@
         item({ label: 'Off', checked: !chosen, onClick: pick(null) });
         tracks.forEach(t => {
           const elsewhere = two ? (t === current ? 'now first' : '') : (t === second ? 'now second' : '');
-          item({ label: t.name, sub: [kind(t), elsewhere].filter(Boolean).join(' · '), checked: chosen === t, onClick: pick(t), action: { icon: 'download', title: 'Download', onClick: () => saveTrack(t) } });
+          item({ label: t.name, sub: [kind(t), elsewhere].filter(Boolean).join(' · '), checked: chosen === t, onClick: pick(t), actions: [
+            { icon: 'trash', title: 'Remove from this list', onClick: () => removeTrack(t) },
+            { icon: 'download', title: 'Download', onClick: () => saveTrack(t) }] });
         });
         panel.appendChild(statusEl);
         return;
@@ -1755,7 +1795,8 @@
       }
       if (view === 'add') {
         head(addSlot === 2 ? 'Add to second' : 'Add to first');
-        item({ icon: 'search', label: 'Search online', to: 'search', disabled: !ctx || !ctx.id });
+        item({ icon: 'search', label: 'Search Wyzie', to: 'search', disabled: !ctx || !ctx.id });
+        item({ icon: 'search', label: 'Search OpenSubtitles', sub: 'No key needed', to: 'opensubs', disabled: !ctx || !ctx.id });
         item({ icon: 'file', label: 'Load file', onClick: () => {
           const inp = el('input'); inp.type = 'file'; inp.accept = '.srt,.vtt,.ass,.ssa,.txt,text/*';
           inp.onchange = () => { view = addedTo(); render(); loadFile(inp.files[0], addSlot); };
@@ -1821,6 +1862,59 @@
       input.onkeydown = ev => { if (ev.key === 'Enter') go.click(); };
       panel.append(boxed(input, go), statusEl);
     }
+    // OpenSubtitles through Stremio's public add-on: no key, looked up by IMDb id (plus season and episode).
+    let osCache = null;          // the results for this video, kept until the player is closed
+    async function renderOpenSubs() {
+      head('Search (OpenSubtitles)');
+      const body = el('div');
+      body.appendChild(note('Loading…'));
+      panel.append(statusEl, body);
+      try {
+        if (!osCache) {
+          const id = ctx.tv ? `series/${ctx.id}:${ctx.s}:${ctx.e}` : `movie/${ctx.id}`;
+          const buf = await subFetchBuffer(`https://opensubtitles-v3.strem.io/subtitles/${id}.json`);
+          const list = JSON.parse(new TextDecoder().decode(buf)).subtitles;
+          if (!Array.isArray(list)) throw new Error('Unexpected reply');
+          osCache = list.filter(x => x && x.url && x.lang).map(x => ({ url: x.url, lang: x.lang, langName: osLangName(x.lang), file: x.subtitleFileName || x.movieReleaseName || '' }));
+        }
+      } catch (err) {
+        if (body.isConnected) { body.textContent = ''; body.append(note('Search failed: ' + err.message), boxed(chip('Try again', true, render))); }
+        return;
+      }
+      if (!body.isConnected) return;       // the menu moved on while this was loading
+      body.textContent = '';
+      if (!osCache.length) { body.appendChild(note('No subtitles found.')); return; }
+      const names = new Map(osCache.map(x => [x.lang, x.langName]));
+      const picker = el('select', FIELD);
+      [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(`${name} (${osCache.filter(x => x.lang === code).length})`, code)));
+      picker.add(new Option('All languages', ''));
+      const saved = GM_getValue('osLang', 'eng');
+      picker.value = saved === '' || names.has(saved) ? saved : names.has('eng') ? 'eng' : '';
+      const list = el('div');
+      const show = () => {
+        list.textContent = '';
+        osCache.filter(x => !picker.value || x.lang === picker.value).forEach((x, n) => {
+          const name = x.file || `${x.langName} ${n + 1}`;
+          list.appendChild(item({ label: name, sub: x.langName + ' · OpenSubtitles', noTick: true,
+            onClick: () => { view = addedTo(); render(); loadUrl(x.url, name, undefined, addSlot); },
+            action: { icon: 'download', title: 'Download', onClick: () => saveOpenSub(x.url, name) } }));
+        });
+      };
+      picker.onchange = () => { GM_setValue('osLang', picker.value); show(); list.scrollTop = 0; };
+      const bar = el('div');
+      bar.append(boxed(picker), statusEl);
+      body.append(bar, list);
+      scrollOnly(list, bar);
+      show();
+    }
+    async function saveOpenSub(url, name) {
+      setStatus('Downloading…');
+      try {
+        const buf = await subFetchBuffer(url);
+        setStatus('');
+        saveSubtitle(name, subDetect(subDecode(buf, 'auto')), buf);
+      } catch (err) { setStatus('Download failed: ' + err.message); }
+    }
     function renderSearch() {
       const badge = makeWyzieBadge('margin-left: auto; font-size: 12px; font-weight: normal; opacity: .7; font-variant-numeric: tabular-nums;');
       head('Search (Wyzie)', badge);
@@ -1878,16 +1972,12 @@
                 list.appendChild(b);
               });
             };
-            picker.onchange = () => { GM_setValue('subLang', picker.value); show(); panel.scrollTop = 0; };
+            picker.onchange = () => { GM_setValue('subLang', picker.value); show(); list.scrollTop = 0; };
             show();
-            // The pickers (and any status message) stay under the header; only the results scroll.
-            const top = panel.firstChild;
-            top.style.zIndex = '2';
-            const bar = el('div', 'position: sticky; z-index: 1; backdrop-filter: blur(20px);');
-            bar.style.top = (top.offsetHeight - 1) + 'px';
-            bar.style.background = getComputedStyle(panel).backgroundColor;
+            const bar = el('div');
             bar.append(boxed(sourcePicker, picker), statusEl);
             body.append(bar, list);
+            scrollOnly(list, bar);
           });
         });
       }
@@ -2449,6 +2539,7 @@
     btn.textContent = `Sub ${index}`;
     Object.assign(btn.style, {
       padding: '6px',
+      minWidth: '0',
       background: '#2e2e2e',
       color: '#fff',
       border: 'none',
@@ -2539,10 +2630,102 @@
   }
   const WHISPER_PAGE_URL = 'https://myst1cx.github.io/IMDb-Watch-Download-Subtitles/whisper/whisper-subs.html';
   // The Wyzie/Whisper choice is as narrow as the Watch menu; the key form and results use two columns.
+  const OS_NAMES = { pob: 'Portuguese (Brazil)', pom: 'Portuguese (Mozambique)', zht: 'Chinese (traditional)', zhe: 'Chinese (bilingual)', zhc: 'Chinese (Cantonese)', mne: 'Montenegrin', spl: 'Spanish (Latin America)', spn: 'Spanish (Spain)', ea: 'Spanish (Latin America)' };
+  const osLangName = code => { if (OS_NAMES[code]) return OS_NAMES[code]; try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { return code; } };
+  function renderOpenSubsMenu(box, id, s, e) {
+    layoutSubs(box, false);
+    box.textContent = '';
+    box.dataset.state = 'loading';
+    const turn = box.wyzieTurn = (box.wyzieTurn || 0) + 1;          // shared with Wyzie: only the latest search may draw
+    const back = document.createElement('button');
+    back.textContent = '‹ Back';
+    back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
+    back.onclick = ev => { ev.stopPropagation(); renderSubs(box, id, s, e); };
+    box.appendChild(back);
+    addSubMessage(box, 'Loading...');
+    const show = (subs, error) => {
+      if (turn !== box.wyzieTurn || box.dataset.state !== 'loading') return;
+      box.textContent = '';
+      box.dataset.state = error ? '' : 'done';
+      box.appendChild(back);
+      if (error || !subs.length) return addSubMessage(box, error || 'No subtitles');
+      const names = new Map(subs.map(x => [x.lang, osLangName(x.lang)]));
+      const picker = document.createElement('select');
+      picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
+      [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(name, code)));
+      const saved = GM_getValue('osLang', 'eng');
+      picker.value = names.has(saved) ? saved : names.has('eng') ? 'eng' : picker.options[0].value;
+      const list = document.createElement('div');
+      list.addEventListener('scroll', hideTip);
+      list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; overflow-y: auto; overflow-x: hidden;';
+      const fill = () => {
+        list.textContent = '';
+        subs.filter(x => x.lang === picker.value).forEach((x, n) => {
+          const file = x.subtitleFileName || '';
+          const format = (file.match(/\.(srt|vtt|ass|ssa)$/i) || [])[1]?.toLowerCase() || 'srt';
+          const name = file && !/\.(srt|vtt|ass|ssa)$/i.test(file) ? `${file}.${format}` : file;
+          list.appendChild(createSubButton(n + 1, x.url, `${getCleanTitle()}_${picker.value}`, s, e, 'OpenSubtitles', name, format));
+        });
+      };
+      picker.onclick = ev => ev.stopPropagation();
+      picker.onchange = () => { GM_setValue('osLang', picker.value); fill(); };
+      box.append(picker, list);
+      addScrollbar(list);
+      fill();
+    };
+    const path = s && e ? `series/${id}:${s}:${e}` : `movie/${id}`;
+    subFetchBuffer(`https://opensubtitles-v3.strem.io/subtitles/${path}.json`).then(buf => {
+      const list = JSON.parse(new TextDecoder().decode(buf)).subtitles;
+      if (!Array.isArray(list)) throw new Error('Unexpected reply');
+      show(list.filter(x => x && x.url && x.lang));
+    }).catch(err => show([], 'Search failed: ' + err.message));
+  }
+  // The browser's scrollbar changes shape on hover and differs between browsers, so the Subs lists draw their own:
+  // always the same width, with arrows, and the same 6px gap on both sides.
+  function addScrollbar(list) {
+    const make = (css, text) => { const n = document.createElement('div'); n.style.cssText = css; if (text) n.textContent = text; return n; };
+    const wrap = make('grid-column: span 2; display: flex; gap: 6px;');
+    const bar = make('width: 12px; flex: none; display: flex; flex-direction: column; background: #f1f1f1; touch-action: none; user-select: none; cursor: default;');
+    const arrowCss = 'height: 12px; flex: none; font-size: 8px; line-height: 12px; text-align: center; color: #666;';
+    const up = make(arrowCss, '▲\uFE0E'), down = make(arrowCss, '▼\uFE0E');
+    const track = make('flex: 1; position: relative;');
+    const thumb = make('position: absolute; left: 2px; width: 8px; border-radius: 4px; background: #8b8b8b;');
+    track.appendChild(thumb);
+    bar.append(up, track, down);
+    list.style.flex = '1';
+    list.style.minWidth = '0';
+    list.style.scrollbarWidth = 'none';
+    list.replaceWith(wrap);
+    wrap.append(list, bar);
+    const travel = () => track.clientHeight - thumb.offsetHeight;
+    const range = () => list.scrollHeight - list.clientHeight;
+    const draw = () => {
+      bar.style.display = range() > 0 ? 'flex' : 'none';
+      if (range() <= 0) return;
+      thumb.style.height = Math.max(20, track.clientHeight * list.clientHeight / list.scrollHeight) + 'px';
+      thumb.style.top = travel() * list.scrollTop / range() + 'px';
+    };
+    let grab = null;
+    bar.addEventListener('click', ev => ev.stopPropagation());
+    up.addEventListener('pointerdown', ev => { ev.preventDefault(); list.scrollTop -= 40; });
+    down.addEventListener('pointerdown', ev => { ev.preventDefault(); list.scrollTop += 40; });
+    track.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      if (ev.target !== thumb) { list.scrollTop += (ev.clientY < thumb.getBoundingClientRect().top ? -1 : 1) * list.clientHeight; return; }
+      grab = { y: ev.clientY, top: list.scrollTop };
+      thumb.setPointerCapture(ev.pointerId);
+    });
+    thumb.addEventListener('pointermove', ev => { if (grab && travel() > 0) list.scrollTop = grab.top + (ev.clientY - grab.y) * range() / travel(); });
+    thumb.addEventListener('lostpointercapture', () => { grab = null; });
+    list.addEventListener('scroll', draw);
+    new ResizeObserver(draw).observe(list);
+    new MutationObserver(draw).observe(list, { childList: true });     // another language was picked
+    draw();
+  }
   function layoutSubs(box, compact) {
     Object.assign(box.style, compact
       ? { gridTemplateColumns: '1fr', gap: '0', padding: '4px', minWidth: '80px' }
-      : { gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px', padding: '6px', minWidth: '140px' });
+      : { gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px', padding: '6px', minWidth: '204px' });
   }
   function renderSubs(box, id, s, e) {
     layoutSubs(box, true);
@@ -2551,6 +2734,7 @@
     box.dataset.state = '';
     [
       { name: 'Wyzie', color: '#125784', textColor: '#bad8eb', open: () => renderWyzie(box, id, s, e) },
+      { name: 'OpenSubtitles', color: '#3f6212', textColor: '#fff', open: () => renderOpenSubsMenu(box, id, s, e) },
       { name: 'Whisper', color: '#0f766e', textColor: '#fff', open: () => window.open(WHISPER_PAGE_URL, '_blank', 'noopener') }
     ].forEach(option => {
       const btn = document.createElement('button');
@@ -2624,7 +2808,7 @@
         // All languages arrive in one search; the picker only filters them, so switching costs nothing.
         const list = document.createElement('div');
         list.addEventListener('scroll', hideTip);
-        list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 45vh; overflow-y: auto;';
+        list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; overflow-y: auto; overflow-x: hidden;';
         const picker = document.createElement('select');
         picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
         const names = new Map(subs.map(sub => [sub.lang, sub.langName]));
@@ -2651,6 +2835,7 @@
         if (subs.length) {
           show();
           box.append(picker, list);
+          addScrollbar(list);
         }
         box.appendChild(makeChangeKey());
       });
