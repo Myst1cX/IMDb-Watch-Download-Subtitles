@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.5.fork
+// @version      3.0.6.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -1050,6 +1050,8 @@
     art.on('destroy', save);
   }
 
+  let febStylesAdded = false;   // the slider styles are added once per page, not once per player
+
   // The subtitle button, panel, renderers and adjustments of the player.
   function buildSubtitlePanel(art, ctx, link) {
     const $player = art.template.$player;
@@ -1438,7 +1440,7 @@
       panel.appendChild(b);
     }
     const note = text => el('div', 'padding: 4px 12px 8px; font-size: 11px; opacity: .6;', text);
-    GM_addStyle(`.feb-range{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;cursor:pointer}
+    if (!febStylesAdded) GM_addStyle(`.feb-range{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;cursor:pointer}
       .feb-hue{-webkit-appearance:none;appearance:none;height:10px;margin:0;border-radius:5px;background:linear-gradient(to right,red,yellow,lime,aqua,blue,magenta,red);cursor:pointer}
       .feb-hue::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:transparent;box-shadow:0 0 2px #000}
       .feb-hue::-moz-range-thumb{width:8px;height:8px;border:2px solid #fff;border-radius:50%;background:transparent}
@@ -1447,6 +1449,7 @@
       .feb-range::-moz-range-track{height:3px;background:rgba(255,255,255,.25)}
       .feb-range::-moz-range-progress{height:3px;background:var(--art-theme,#16a34a)}
       .feb-range::-moz-range-thumb{width:11px;height:11px;border:0;border-radius:50%;background:var(--art-theme,#16a34a)}`);
+    febStylesAdded = true;
     function range(min, max, step) {
       const i = el('input', 'flex: 1; min-width: 0;');
       i.className = 'feb-range';
@@ -1548,6 +1551,8 @@
     // through where the drag started (guide lines show when it snaps, and pulling past the snap distance frees it).
     // Shift locks one direction, Alt turns snapping off. Arrow keys nudge it exactly; Centre puts it back in the
     // horizontal middle at its current height.
+    let moveKeyHandler = null;   // the drag mode's key listener, removed if the player closes while dragging
+    art.on('destroy', () => { if (moveKeyHandler) window.removeEventListener('keydown', moveKeyHandler, true); });
     function startMove(T) {
       const back = view, node = T === S2 ? layer2 : layer, wasPlaying = !art.video.paused;
       closePanel();
@@ -1591,7 +1596,7 @@
         step(d[0] * k, d[1] * k);
       };
       window.addEventListener('keydown', onMoveKey, true);
-      art.on('destroy', () => window.removeEventListener('keydown', onMoveKey, true));
+      moveKeyHandler = onMoveKey;
       const row = el('div', 'display: flex; gap: 6px;');
       row.append(chip('Reset', false, () => { T.xy = null; applyLook(); }),
         chip('Centre', false, () => { const w = where(); put(w.p.width / 2, w.y); }),
