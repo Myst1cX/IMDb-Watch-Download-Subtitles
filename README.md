@@ -23,8 +23,7 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 2. Open the [userscript](https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles%20(Fork).user.js).
 3. Click **Install**.
 4. Go to [IMDb](https://www.imdb.com/) and open the title you want.
-
-The script adds **Watch**, **Download** and **Subs** buttons in these places:
+NOTE: The script adds **Watch**, **Download** and **Subs** buttons in these places:
 
 - **Movies:** on the movie's page.
 - **TV shows:** on the episode guide, which has a set of buttons for every episode, and on each individual episode's own page. They are not added to the show's main IMDb page.
