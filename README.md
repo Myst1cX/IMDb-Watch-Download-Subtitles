@@ -22,7 +22,7 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 ## Downloading
 
-Click **Download** on a title page or an episode, then choose **VidSrc** or **Streamrip**. Streamrip is matched through TMDB; if no match is found, the menu shows **No Streamrip**.
+Click **Download** on a title page or an episode, then choose **VidSrc** or **Streamrip**. 
 
 ## Setup
 
