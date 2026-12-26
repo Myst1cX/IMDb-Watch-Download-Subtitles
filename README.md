@@ -91,6 +91,6 @@ The [`other-imdb-scripts`](other-imdb-scripts) folder contains smaller IMDb user
 
 Original script by [mrrobot](https://greasyfork.org/en/users/1083784-mrrobot), forked by Myst1cX. Released under the [MIT License](LICENSE).
 
-The Feb player is built on [ArtPlayer](https://github.com/zhw2590582/ArtPlayer). It plays streams with [hls.js](https://github.com/video-dev/hls.js) and draws styled ASS subtitles with [JASSUB](https://github.com/ThaUnknown/jassub), through the [artplayer-plugin-jassub](https://github.com/zhw2590582/ArtPlayer) plugin.
+The Feb source's custom player is built on [ArtPlayer](https://github.com/zhw2590582/ArtPlayer). It plays streams with [hls.js](https://github.com/video-dev/hls.js) and draws styled ASS subtitles with [JASSUB](https://github.com/ThaUnknown/jassub), through the [artplayer-plugin-jassub](https://github.com/zhw2590582/ArtPlayer) plugin.
 
 OpenSubtitles results come through Stremio's public OpenSubtitles v3 add-on, with subtitles from [OpenSubtitles](https://www.opensubtitles.org/).
