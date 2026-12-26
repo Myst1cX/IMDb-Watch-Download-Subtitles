@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.4.fork
+// @version      3.0.5.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -40,11 +40,14 @@
 // a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to) and Vidy (vidy.st).
-//    Feb opens a popup listing every quality, each with Watch (plays in the page) or Download (opens the m3u8/mp4
-//    link). This is the same for a ShowBox lookup and a share link you paste. Links are never opened by themselves.
-//    Without a saved share, a ShowBox tab opens with the title already searched. Tap the right result and its
-//    share link goes back to IMDb and the tab closes. If the tab shows a check, pass it there. Userscript managers
-//    that cannot open and follow a tab match the title automatically instead.
+//    Feb opens a popup where you first pick the source: ShowBox, the share saved for this title, or a share link you
+//    paste. Nothing is looked up before you choose. It then lists every quality, each with Watch (plays in the page),
+//    Download (opens the m3u8/mp4 link) and Copy. Links are never opened by themselves. Its footer links (Change
+//    token, Remove token, Back) show only where they apply. No field takes focus until you click or tap it, and the
+//    popup shrinks to stay above a phone keyboard.
+//    For ShowBox, a tab opens with the title already searched. Tap the right result and its share link goes back to
+//    IMDb and the tab closes. If the tab shows a check, pass it there. Userscript managers that cannot open and
+//    follow a tab match the title automatically instead.
 // c. Easy, King, Ify and Plus are kept, faded and struck through, under a collapsed "Discontinued" toggle.
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
@@ -477,7 +480,7 @@
     return links.sort((a, b) => (hls(a) - hls(b))
       || ((FEB_QUALITY_ORDER[a.quality] ?? 9) - (FEB_QUALITY_ORDER[b.quality] ?? 9)));
   }
-  async function febboxResolve(ctx, token, setStatus) {
+  async function febboxResolve(ctx, token, setStatus, source) {
     setStatus('Finding the title…');
     const info = await getTmdbInfo(ctx.id);
     if (!info) throw febError('notfound', 'Could not map this IMDb id to TMDB');
@@ -499,11 +502,14 @@
       febSaveShare(ctx.id, { key: share.key, origin: found.origin });   // remember the host that worked
       return febSortLinks(links);
     };
-    const saved = febSavedShare(ctx.id);
-    if (saved) {
+    if (source === 'saved') {
+      const saved = febSavedShare(ctx.id);
       setStatus('Using the saved Febbox share…');
-      const links = await tryShare(saved);
+      const links = saved && await tryShare(saved);
       if (links) return links;
+      throw sawFiles
+        ? febError('nolinks', 'Febbox returned no links. The token may be expired or the account out of quota.')
+        : febError('notfound', ctx.tv ? 'No file for this episode in the saved share' : 'No video file in the saved share');
     }
     const meta = await getTmdbMeta(info);
     setStatus('Searching ShowBox…');
@@ -1343,6 +1349,7 @@
     const panel = el('div', 'position: absolute; right: 10px; bottom: 52px; width: 250px; max-width: calc(100% - 20px); max-height: calc(100% - 64px); overflow: auto; overscroll-behavior: contain; z-index: 90; display: none; background: var(--art-widget-background, rgba(0,0,0,0.85)); backdrop-filter: saturate(180%) blur(20px); color: var(--art-font-color, #fff); border-radius: var(--art-border-radius, 3px); font-family: inherit; font-size: 13px; line-height: 1.3; text-align: left; user-select: none; scrollbar-width: thin;');
     ['click', 'mousedown', 'dblclick', 'touchstart', 'keydown', 'keyup', 'wheel', 'contextmenu'].forEach(t => panel.addEventListener(t, ev => ev.stopPropagation()));
     $player.appendChild(panel);
+    panel.addEventListener('focusin', ev => { if (ev.target.tagName === 'INPUT') setTimeout(() => ev.target.scrollIntoView({ block: 'nearest' }), 300); });
     let view = 'main';
     let statusText = '';
     let statusEl = null;
@@ -1750,7 +1757,6 @@
       const go = chip('Load', true, () => { const u = input.value.trim(); if (u) { view = addedTo(); render(); loadUrl(u, undefined, undefined, addSlot); } });
       input.onkeydown = ev => { if (ev.key === 'Enter') go.click(); };
       panel.append(boxed(input, go), statusEl);
-      setTimeout(() => input.focus(), 0);
     }
     function renderSearch() {
       head('Search (Wyzie)');
@@ -1810,7 +1816,7 @@
     overlay.id = 'feb-modal';
     overlay.style.cssText = 'position: fixed; inset: 0; z-index: 10010; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; font-family: Arial;';
     const panel = document.createElement('div');
-    panel.style.cssText = 'background: #fff; color: #111; width: 420px; max-width: 94vw; max-height: 80vh; overflow: auto; border-radius: 8px; padding: 12px; font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,0.4);';
+    panel.style.cssText = 'background: #fff; color: #111; width: 420px; max-width: 94%; max-height: min(80vh, calc(100% - 16px)); overflow: auto; border-radius: 8px; padding: 12px; font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,0.4);';
     const head = document.createElement('div');
     head.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; font-size: 15px;';
     head.textContent = 'Febbox';
@@ -1825,7 +1831,20 @@
     overlay.appendChild(panel);
     document.body.appendChild(overlay);
     const onKey = ev => { if (ev.key === 'Escape') close(); };
-    function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+    // The visible area shrinks when a phone keyboard opens: keep the popup inside it, with the field in view.
+    const vv = window.visualViewport;
+    const reveal = () => { const f = document.activeElement; if (f && f.tagName === 'INPUT' && panel.contains(f)) f.scrollIntoView({ block: 'nearest' }); };
+    const fit = () => {
+      Object.assign(overlay.style, { top: vv.offsetTop + 'px', left: vv.offsetLeft + 'px', width: vv.width + 'px', height: vv.height + 'px', right: 'auto', bottom: 'auto' });
+      reveal();
+    };
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
+    panel.addEventListener('focusin', () => setTimeout(reveal, 300));
+    function close() {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+    }
     x.onclick = close;
     overlay.onclick = ev => { if (ev.target === overlay) close(); };
     document.addEventListener('keydown', onKey);
@@ -1842,12 +1861,22 @@
       b.style.cssText = `background: none; border: none; color: ${color}; text-decoration: underline; cursor: pointer; padding: 0;`;
       b.onclick = fn;
       foot.appendChild(b);
+      return b;
     }
     // Always available, whatever the popup is showing: re-enter or remove the token, or give a share link.
     footLink('Change token', '#125784', () => showTokenForm(''));
     footLink('Remove token', '#b91c1c', () => { GM_setValue('febboxToken', ''); showTokenForm('Token removed.'); });
-    footLink('Use a share link', '#125784', () => showShareForm(''));
+    const back = footLink('Back', '#125784', () => showSources(''));
+    // Token links need a saved token, and Back has nowhere to go from the source picker itself.
+    function syncFoot(onPicker) {
+      foot.style.display = getFebboxToken() ? 'flex' : 'none';
+      back.style.display = onPicker ? 'none' : '';
+    }
+    let turn = 0;           // a lookup that was left (Back, token change) must not overwrite the popup
+    let lastSource = '';
     function showTokenForm(note) {
+      turn++;
+      syncFoot(false);
       body.textContent = '';
       if (note) body.appendChild(line(note, 'margin: 0 0 6px; color: #b45309;'));
       const help = line('Paste a Febbox token (the value of the "ui" cookie). Log in at febcloud.com and copy it with ', 'margin: 0 0 8px; color: #333; font-size: 12px;');
@@ -1890,32 +1919,51 @@
         const t = cleanFebboxToken(input.value);
         if (!t) { msg.textContent = 'That does not look like a Febbox token (it starts with "ey").'; return; }
         GM_setValue('febboxToken', t);
-        run();
+        showSources('');
       };
       body.append(field, msg, save);
-      input.focus();
     }
-    function showShareForm(note) {
+    // Where the links come from. Nothing is looked up until one of these is chosen.
+    function showSources(note) {
+      if (!getFebboxToken()) return showTokenForm(note);
+      turn++;
+      syncFoot(true);
       body.textContent = '';
       if (note) body.appendChild(line(note, 'margin: 0 0 6px; color: #b45309;'));
-      body.appendChild(line('Paste a Febbox share link for this title (like https://www.febcloud.com/share/AbCdEf12, any domain works). It is remembered for this title, so ShowBox is not needed again.' + (ctx.tv ? ' For a series, use the link to the whole show.' : ''), 'margin: 0 0 8px; color: #333; font-size: 12px;'));
+      if (ctx.tv) body.appendChild(line(`Season ${ctx.s}, episode ${ctx.e}`, 'margin: 0 0 6px; font-weight: bold;'));
+      const button = (text, primary, fn) => {
+        const b = document.createElement('button');
+        b.textContent = text;
+        b.style.cssText = btnCss + 'margin-top: 6px; ' + (primary ? 'background: #125784; color: #fff;' : 'background: #e3eef6; color: #125784;');
+        b.onclick = fn;
+        return b;
+      };
+      const saved = febSavedShare(ctx.id);
+      if (saved) {
+        body.appendChild(button('Use saved share', true, () => run('saved')));
+        body.appendChild(line(`${saved.origin || 'Febbox'}/share/${saved.key}`, 'margin: 4px 0 8px; font-size: 11px; color: #555; word-break: break-all;'));
+      }
+      body.appendChild(button(saved ? 'Find on ShowBox again' : 'Find on ShowBox', !saved, () => run('showbox')));
+      body.appendChild(line('Or paste a Febbox share link or share code for this title:', 'margin: 10px 0 4px; color: #333; font-size: 12px;'));
       const input = document.createElement('input');
       input.placeholder = 'https://…/share/…';
       input.autocomplete = 'off';
       input.spellcheck = false;
       input.style.cssText = 'width: 100%; box-sizing: border-box; font-size: 12px; padding: 5px; color: #111; background: #fff; border: 1px solid #ccc; border-radius: 4px;';
       const msg = line('', 'margin: 4px 0; color: #b91c1c; font-size: 12px;');
-      const save = document.createElement('button');
-      save.textContent = 'Save and continue';
-      save.style.cssText = btnCss + 'margin-top: 6px; background: #125784; color: #fff;';
-      save.onclick = () => {
+      const use = button('Use link', false, () => {
         const share = parseFebShare(input.value);
         if (!share) { msg.textContent = 'That does not look like a Febbox share link.'; return; }
         febSaveShare(ctx.id, share);
-        run();
-      };
-      body.append(input, msg, save);
-      input.focus();
+        run('saved');
+      });
+      input.onkeydown = ev => { if (ev.key === 'Enter') use.click(); };
+      body.append(input, msg, use);
+      if (saved) {
+        const forget = button('Forget saved share', false, () => { febForgetShare(ctx.id); showSources(''); });
+        forget.style.marginLeft = '6px';
+        body.appendChild(forget);
+      }
     }
     function showError(err) {
       body.textContent = '';
@@ -1923,7 +1971,7 @@
       const retry = document.createElement('button');
       retry.textContent = 'Retry';
       retry.style.cssText = btnCss + 'background: #125784; color: #fff; margin-right: 6px;';
-      retry.onclick = run;
+      retry.onclick = () => run(lastSource);
       body.appendChild(retry);
       const extra = (text, fn) => {
         const b = document.createElement('button');
@@ -1941,7 +1989,7 @@
         open.style.cssText = btnCss + 'display: inline-block; background: #e3eef6; color: #125784; text-decoration: none; margin: 4px 6px 0 0;';
         body.appendChild(open);
       }
-      if (febSavedShare(ctx.id)) extra('Forget saved share', () => { febForgetShare(ctx.id); run(); });
+      if (febSavedShare(ctx.id)) extra('Forget saved share', () => { febForgetShare(ctx.id); showSources(''); });
     }
     function showLinks(links) {
       body.textContent = '';
@@ -1982,19 +2030,23 @@
         body.appendChild(row);
       });
     }
-    async function run() {
+    async function run(source) {
+      lastSource = source;
+      const mine = ++turn;
       const token = getFebboxToken();
       if (!token) return showTokenForm('');
+      syncFoot(false);
       body.textContent = '';
       const status = line('Starting…', 'margin: 4px 0; color: #333;');
       body.appendChild(status);
       try {
-        showLinks(await febboxResolve(ctx, token, text => { status.textContent = text; }));
+        const links = await febboxResolve(ctx, token, text => { status.textContent = text; }, source);
+        if (mine === turn) showLinks(links);
       } catch (err) {
-        showError(err);
+        if (mine === turn) showError(err);
       }
     }
-    run();
+    showSources('');
   }
   // FEBBOX-END
   function appendFebboxBtn(dd, ctx) {
