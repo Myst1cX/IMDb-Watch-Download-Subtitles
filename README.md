@@ -48,7 +48,7 @@ No API key needed. Click **Subs**, choose **OpenSubtitles**, pick a language and
 
 ## Subtitles in the Feb player
 
-These controls are in the built-in player that opens when you click **Watch** on a Feb quality. The other sources open their own players.
+These controls are in the built-in player that opens when you click **Watch** and select the Feb source. Other sources open their own players.
 
 Click **CC** (or press **C**), open **First subtitle** or **Second subtitle**, then choose **Track** and **Add subtitle**. Pick one of:
 
@@ -59,9 +59,9 @@ Click **CC** (or press **C**), open **First subtitle** or **Second subtitle**, t
 
 You can also drop a subtitle file onto the video.
 
-To save a subtitle file to your computer, click the download button next to a search result or next to a track. This only saves the file. It does not load the subtitle into the player.
+To save a subtitle file to your device, click the download button next to a subtitle in the search results, or next to a subtitle already added under **Track**.
 
-To remove a track from the player, click the trash button next to it under **Track**.
+To remove a subtitle from the player, click the trash button next to it under **Track**.
 
 ## Whisper subtitles
 
