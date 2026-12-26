@@ -44,7 +44,7 @@ Click **Download** on a title page or an episode, then choose **VidSrc**, **Nxsh
 
 ### OpenSubtitles
 
-No setup needed. Click **Subs**, choose **OpenSubtitles**, pick a language and download the chosen subtitle.
+No API key needed. Click **Subs**, choose **OpenSubtitles**, pick a language and download the chosen subtitle.
 
 ## Player subtitles
 
