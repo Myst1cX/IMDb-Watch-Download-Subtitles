@@ -4,10 +4,12 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 
 ## Features
 
-- Watch and download movies and episodes from several sources.
+- Watch movies and episodes from several sources.
+- Download movies and episodes through VidSrc or Streamrip.
 - Play Febbox streams in a built-in player that resumes where you left off.
 - Search Wyzie subtitles by source, in all languages (SRT, VTT and ASS).
-- Load or download subtitles from the player's subtitle menu.
+- Search OpenSubtitles without an API key.
+- Load, download or remove subtitles from the player's subtitle menu.
 - Show two subtitles at once, with separate delay and appearance settings.
 - Extract a video's audio in your browser to create subtitles with Whisper.
 
@@ -17,6 +19,10 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 2. Open the [userscript](https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/IMDb-Watch-Download-Subtitles%20(Fork).user.js).
 3. Click **Install**.
 4. Open any title page on [IMDb](https://www.imdb.com/).
+
+## Downloading
+
+Click **Download** on a title page or an episode, then choose **VidSrc** or **Streamrip**. Streamrip is matched through TMDB; if no match is found, the menu shows **No Streamrip**.
 
 ## Setup
 
@@ -33,11 +39,17 @@ A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages,
 2. On IMDb, click **Subs**, choose **Wyzie** and enter the key.
 3. Pick a source. The list shows the sources your key can use, and the menu shows how many requests you have left.
 
+### OpenSubtitles
+
+No setup needed. Click **Subs**, choose **OpenSubtitles**, pick a language and download a result.
+
 ## Player subtitles
 
-Click **CC** (or press **C**) in the player, open **First subtitle** or **Second subtitle**, then **Track** and **Add subtitle**. You can search Wyzie, load a file or paste a link. You can also drop a subtitle file onto the video.
+Click **CC** (or press **C**) in the player, open **First subtitle** or **Second subtitle**, then **Track** and **Add subtitle**. You can search Wyzie or OpenSubtitles, load a file or paste a link. You can also drop a subtitle file onto the video.
 
 To save a subtitle without changing it, click the download button next to a search result or a listed track. Saving a search result does not load it.
+
+To remove a loaded track, click the trash button next to it under **Track**.
 
 ## Whisper subtitles
 
@@ -64,3 +76,5 @@ The [`other-imdb-scripts`](other-imdb-scripts) folder contains smaller IMDb user
 ## Credits
 
 Original script by [mrrobot](https://greasyfork.org/en/users/1083784-mrrobot), forked by Myst1cX. Released under the [MIT License](LICENSE).
+
+- OpenSubtitles results come through Stremio's public OpenSubtitles v3 add-on, with subtitles from [OpenSubtitles](https://www.opensubtitles.org/).
