@@ -39,7 +39,7 @@ Click **Download** on a title page or an episode, then choose **VidSrc**, **Nxsh
 
 1. Get an [API key](https://docs.wyzie.io/subs/usage/api-keys).
 2. On IMDb, click **Subs**, choose **Wyzie** and enter the key.
-3. Pick a source. The list shows the sources your key can use, and the menu shows how many requests you have left.
+3. Pick a source. The list shows the sources your key can use (depending on whether you are on the free or pro plan), and the menu shows how many requests you have left.
 
 ### OpenSubtitles
 
