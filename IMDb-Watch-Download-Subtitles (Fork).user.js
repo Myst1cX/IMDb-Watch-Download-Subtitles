@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.14.fork
+// @version      3.0.15.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -120,7 +120,8 @@
 //    original bytes, so non-English characters stay intact, and add .srt, .vtt or .ass if the name has no extension.
 //    In both search screens (Wyzie and OpenSubtitles), the title and pickers stay at the top and only the results
 //    scroll, below them.
-// w. "Add subtitle" also has "Search OpenSubtitles", below Wyzie. It needs no key: it asks Stremio's public
+// w. "Add subtitle" labels "Search Wyzie" with "Key needed" and also has "Search OpenSubtitles", below it, labelled
+//    "No key needed". OpenSubtitles needs no key: it asks Stremio's public
 //    OpenSubtitles add-on for the movie or episode being played. It has a remembered language picker, and each result
 //    can be loaded or downloaded.
 // x. Each track under "Track" has a remove button before its download button. It takes the file off both Track menus
@@ -1829,7 +1830,7 @@
       }
       if (view === 'add') {
         head(addSlot === 2 ? 'Add to second' : 'Add to first');
-        item({ icon: 'search', label: 'Search Wyzie', to: 'search', disabled: !ctx || !ctx.id });
+        item({ icon: 'search', label: 'Search Wyzie', sub: 'Key needed', to: 'search', disabled: !ctx || !ctx.id });
         item({ icon: 'search', label: 'Search OpenSubtitles', sub: 'No key needed', to: 'opensubs', disabled: !ctx || !ctx.id });
         item({ icon: 'file', label: 'Load file', onClick: () => {
           const inp = el('input'); inp.type = 'file'; inp.accept = '.srt,.vtt,.ass,.ssa,.txt,text/*';
