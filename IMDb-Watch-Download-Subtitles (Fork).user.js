@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.12.fork
+// @version      3.0.13.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -40,7 +40,7 @@
 // WHAT THE FORK VERSION CHANGES:
 
 // Watch and Download
-// a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip. Fast opens vidfast.vc instead of vidfast.pro.
+// a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to) and Vidy (vidy.st).
 //    Feb opens a popup where you first pick the source: ShowBox, the share saved for this title, or a share link you
@@ -72,7 +72,8 @@
 //    showing "No subtitles" or saving the reply as a subtitle file.
 // k. Movie and episode pages share one menu. "Loading..." now shows on the episodes list too, the menu stays
 //    open when clicked inside, and reopening it does not repeat a search that is still loading. The Wyzie and
-//    OpenSubtitles result lists draw their own scrollbar, which looks the same whether or not the mouse is on it.
+//    OpenSubtitles result lists draw their own scrollbar, which looks the same whether or not the mouse is on it. The Watch,
+//    Download and Subs menus open in the same spot, and opening one closes the others.
 //
 // Whisper page (whisper-subs.html)
 // l. Whisper opens a separate page (whisper-subs.html, on this project's GitHub Pages) in a new tab. Choose a video
@@ -2290,18 +2291,18 @@
       const isOpen = dd.style.display === 'flex';
       if (isOpen) {
         dd.style.display = 'none';
-        if (closeListener) { document.removeEventListener('click', closeListener); closeListener = null; }
+        if (closeListener) { document.removeEventListener('click', closeListener, true); closeListener = null; }
       } else {
         dd.style.display = 'flex';
         setTimeout(() => {
           closeListener = ev => {
             if (!dd.contains(ev.target) && !triggerBtn.contains(ev.target)) {
               dd.style.display = 'none';
-              document.removeEventListener('click', closeListener);
+              document.removeEventListener('click', closeListener, true);
               closeListener = null;
             }
           };
-          document.addEventListener('click', closeListener);
+          document.addEventListener('click', closeListener, true);
         }, 0);
       }
     });
@@ -2890,6 +2891,29 @@
       });
     });
   }
+  function attachDownloadMenu(btn, container, imdbId, ep, place) {
+    const tail = ep ? `tv/${ep.seriesId}/${ep.s}/${ep.e}` : `movie/${imdbId}`;
+    const dd = makePlayerDropdown(`position: absolute; ${place}`);
+    dd.appendChild(createPlayerBtn('VidSrc', '#125784', '#bad8eb', `https://dl.vidsrc.party/${tail}`));
+    const wait = document.createElement('button');
+    wait.textContent = 'Streamrip…';
+    wait.disabled = true;
+    wait.style.cssText = 'display: block; width: 100%; margin: 2px 0; padding: 4px 10px; background: #e5e7eb; color: #6b7280; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; white-space: nowrap;';
+    dd.appendChild(wait);
+    let asked = false;
+    // Look the title up only when the menu is first opened, so episode lists don't fire a lookup per card.
+    btn.addEventListener('click', () => {
+      if (asked) return;
+      asked = true;
+      getTmdbInfo(ep ? ep.seriesId : imdbId).then(info => {
+        if (!info || info.type !== (ep ? 'tv' : 'movie')) { wait.textContent = 'No Streamrip'; return; }
+        const path = ep ? `tv/${info.id}/${ep.s}/${ep.e}` : `movie/${info.id}`;
+        wait.replaceWith(createPlayerBtn('Streamrip', '#0f766e', '#fff', `https://streamrip.fun/${path}`));
+      });
+    });
+    attachToggle(btn, dd, container);
+    container.appendChild(dd);
+  }
   function insertEpisodeDownloadButtons() {
     const imdbId = getImdbId();
     if (!imdbId) return;
@@ -2899,18 +2923,17 @@
       const ep = parseEpisode(card, season);
       if (!ep) return;
       if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
-      const btn = document.createElement('a');
+      const btn = document.createElement('button');
       btn.className = 'vf-dl-btn';
       btn.textContent = 'Download';
-      btn.href = `https://dl.vidsrc.party/tv/${imdbId}/${ep.s}/${ep.e}`;
-      btn.target = '_blank';
       Object.assign(btn.style, {
-        position: 'absolute', right: '8px', bottom: '36px',
+        position: 'absolute', right: '8px', bottom: '36px', zIndex: '9999',
         padding: '4px 10px', background: '#125784', color: '#bad8eb',
         border: 'none', cursor: 'pointer', fontWeight: 'bold',
-        borderRadius: '6px', fontSize: '12px', zIndex: '9999',
-        opacity: '0.95', textDecoration: 'none', display: 'block'
+        borderRadius: '6px', fontSize: '12px',
+        opacity: '0.95', display: 'block'
       });
+      attachDownloadMenu(btn, card, imdbId, { seriesId: imdbId, s: ep.s, e: ep.e }, 'right: 8px; bottom: 50%; z-index: 10000;');
       card.appendChild(btn);
     });
   }
@@ -2940,8 +2963,8 @@
         dropdown = buildSubDropdown(card, imdbId, ep.s, ep.e);
       };
       document.addEventListener('click', ev => {
-        if (dropdown && !dropdown.contains(ev.target)) { dropdown.remove(); dropdown = null; }
-      });
+        if (dropdown && !dropdown.contains(ev.target) && !btn.contains(ev.target)) { dropdown.remove(); dropdown = null; }
+      }, true);
       card.appendChild(btn);
     });
   }
@@ -2964,7 +2987,7 @@
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; bottom: 10px; right: 10px; z-index: 10003; font-family: Arial;';
     const ep = getEpisodePageInfo();
-    const dd = makePlayerDropdown('position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; z-index: 10004;');
+    const dd = makePlayerDropdown('position: absolute; right: 0; bottom: calc(100% + 104px); max-height: calc(100vh - 170px); overflow-y: auto; z-index: 10004;');
     PLAYERS_IMDB.forEach(p => dd.appendChild(
       createPlayerBtn(p.name, p.color, p.textColor, ep ? p.tv(ep.seriesId, ep.s, ep.e) : p.movie(imdbId))
     ));
@@ -2994,22 +3017,20 @@
     if (document.getElementById('vf-dl-main-btn')) return;
     const imdbId = getImdbId();
     if (!imdbId) return;
-    const btn = document.createElement('a');
+    const container = document.createElement('div');
+    container.style.cssText = 'position: fixed; bottom: 60px; right: 10px; z-index: 10003; font-family: Arial;';
+    const btn = document.createElement('button');
     btn.id = 'vf-dl-main-btn';
     btn.textContent = 'Download';
-    const ep = getEpisodePageInfo();
-    btn.href = ep
-      ? `https://dl.vidsrc.party/tv/${ep.seriesId}/${ep.s}/${ep.e}`
-      : `https://dl.vidsrc.party/movie/${imdbId}`;
-    btn.target = '_blank';
     Object.assign(btn.style, {
-      fontFamily: 'Arial', position: 'fixed', bottom: '60px', right: '10px',
       padding: '10px 14px', background: '#125784', color: '#bad8eb',
       border: 'none', cursor: 'pointer', fontWeight: 'bold',
-      borderRadius: '6px', zIndex: '10001', display: 'block',
-      textDecoration: 'none', filter: 'drop-shadow(0 10px 8px rgba(0,0,0,0.2))'
+      borderRadius: '6px', display: 'block',
+      filter: 'drop-shadow(0 10px 8px rgba(0,0,0,0.2))'
     });
-    document.body.appendChild(btn);
+    attachDownloadMenu(btn, container, imdbId, getEpisodePageInfo(), 'right: 0; bottom: calc(100% + 54px); z-index: 10004;');
+    container.appendChild(btn);
+    document.body.appendChild(container);
   }
   function addMovieSubButton() {
     if (document.getElementById('wyzie-movie-btn')) return;
@@ -3047,7 +3068,7 @@
     dd.addEventListener('click', ev => ev.stopPropagation());
     document.addEventListener('click', ev => {
       if (!container.contains(ev.target)) dd.style.display = 'none';
-    });
+    }, true);
     container.appendChild(dd);
     container.appendChild(btn);
     document.body.appendChild(container);
