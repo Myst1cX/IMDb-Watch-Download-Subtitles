@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.9.fork
+// @version      3.0.10.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -2101,10 +2101,17 @@
         dl.rel = 'noopener noreferrer';
         dl.style.cssText = btnCss + 'background: #125784; color: #fff; text-decoration: none;';
         const copy = document.createElement('button');
-        copy.textContent = 'Copy';
-        copy.style.cssText = btnCss + 'background: #e3eef6; color: #125784;';
+        // The button is sized for "Copied" from the start, so Watch and Download don't move when the text changes.
+        const copyText = document.createElement('span');
+        const copyRoom = document.createElement('span');
+        copyText.textContent = 'Copy';
+        copyRoom.textContent = 'Copied';
+        copyText.style.cssText = 'grid-area: 1 / 1;';
+        copyRoom.style.cssText = 'grid-area: 1 / 1; visibility: hidden;';
+        copy.append(copyText, copyRoom);
+        copy.style.cssText = btnCss + 'display: inline-grid; justify-items: center; background: #e3eef6; color: #125784;';
         copy.onclick = () => {
-          const done = () => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1200); };
+          const done = () => { copyText.textContent = 'Copied'; setTimeout(() => { copyText.textContent = 'Copy'; }, 1200); };
           if (navigator.clipboard?.writeText) navigator.clipboard.writeText(l.url).then(done, () => window.prompt('Copy this link:', l.url));
           else window.prompt('Copy this link:', l.url);
         };
