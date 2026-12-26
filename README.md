@@ -48,7 +48,7 @@ No API key needed. Click **Subs**, choose **OpenSubtitles**, pick a language and
 
 ## Subtitles in the Feb player
 
-These controls are in the built-in player that opens when you click **Watch** and select the Feb source. Other sources open their own players.
+These controls are in the built-in player that opens when you click **Watch** and select the **Feb** source. Other sources open their own players.
 
 Click **CC** (or press **C**), open **First subtitle** or **Second subtitle**, then choose **Track** and **Add subtitle**. Pick one of:
 
