@@ -1,8 +1,9 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.15.fork
+// @version      3.0.16.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
+// @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
 // @match        *://*.imdb.com/title/*
