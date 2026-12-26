@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.6.fork
+// @version      3.0.7.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -38,7 +38,7 @@
 // WHAT THE FORK VERSION CHANGES:
 
 // Watch and Download
-// a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip.
+// a. Download buttons point to dl.vidsrc.party instead of dl.vidsrc.vip. Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to) and Vidy (vidy.st).
 //    Feb opens a popup where you first pick the source: ShowBox, the share saved for this title, or a share link you
@@ -55,12 +55,13 @@
 // Subtitles
 // e. Subs offers two choices: Wyzie and Whisper.
 // f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
-//    removed, and is stored by the userscript manager.
-// g. All languages in one search, with a remembered language picker. SRT, VTT and ASS, no 25-result limit,
+//    removed, and is stored by the userscript manager. A "Source" list marks each source Free or Pro and shows only
+//    the ones your key can use. Only the source you pick is searched; it starts on charlie.
+// g. All languages of the picked source in one search, with a remembered language picker. SRT, VTT and ASS, no 25-result limit,
 //    and AI translations listed last.
 // h. Hovering or pressing and holding a subtitle shows a high-contrast popup with file name, format and source.
 // i. Downloads are saved as raw data, so non-English characters stay intact, and only from https links.
-// j. Errors (rejected key, request limit, unreachable service, failed download) are named instead of
+// j. Errors (rejected key, key on hold, Pro-only source, request limit, unreachable service, failed download) are named instead of
 //    showing "No subtitles" or saving the reply as a subtitle file.
 // k. Movie and episode pages share one menu. "Loading..." now shows on the episodes list too, the menu stays
 //    open when clicked inside, and reopening it does not repeat a search that is still loading.
@@ -90,7 +91,7 @@
 // s. "Move by dragging" in either subtitle's Appearance places it anywhere on the video, by mouse or touch.
 //    While dragging, it snaps softly to the centre and to straight lines from where you started (guide lines show;
 //    pull past them to go free). Shift locks one direction, Alt drags without snapping, the arrow keys nudge it, and
-//    Centre puts it back in the horizontal middle.
+//    Centre puts it back in the horizontal middle. The subtitle menu stays closed until you are done.
 // t. Remembered between sessions, for both subtitles: size, height, colour, edge, dragged position, and (second
 //    subtitle) top or bottom. Also the ASS Styled or Plain choice. Delay and loaded subtitle files are not remembered;
 //    they last only while the player is open.
@@ -204,8 +205,8 @@
     },
     {
       name: 'Fast', color: '#6C63FF', textColor: '#fff',
-      movie: id => `https://vidfast.pro/movie/${id}?sub=en`,
-      tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}?sub=en`
+      movie: id => `https://vidfast.vc/movie/${id}?sub=en`,
+      tv: (id, s, e) => `https://vidfast.vc/tv/${id}/${s}/${e}?sub=en`
     },
     {
       name: 'API', color: '#d97706', textColor: '#fff',
@@ -1378,9 +1379,11 @@
       panel.style.left = Math.max(10, Math.min(p.width - w - 10, b.left + b.width / 2 - p.left - w / 2)) + 'px';
     }
     art.on('resize', place);
-    function open() { matchArtSettings(); try { art.setting.show = false; } catch {} view = 'main'; panel.style.display = 'block'; render(); place(); }
+    const wyzieCache = new Map();    // search results, kept while the menu is open
+    let wyzieTurn = 0;
+    function open() { wyzieCache.clear(); matchArtSettings(); try { art.setting.show = false; } catch {} view = 'main'; panel.style.display = 'block'; render(); place(); }
     function closePanel() { panel.style.display = 'none'; }
-    function toggle() { if (isOpen()) closePanel(); else open(); }
+    function toggle() { if (moving) return; if (isOpen()) closePanel(); else open(); }   // no menu while a subtitle is being dragged
     function toggleVisible() { S.visible = !S.visible; lastKey = lastKey2 = null; syncStyled(); notice('Subtitles ' + (S.visible ? 'on' : 'off')); if (isOpen() && view === 'main') render(); }
     $player.addEventListener('pointerdown', ev => { if (isOpen() && !panel.contains(ev.target) && !ev.target.closest('.art-control-feb-subs')) closePanel(); }, true);
 
@@ -1786,29 +1789,40 @@
         if (!getWyzieKey()) return keyForm('');
         body.textContent = '';
         body.appendChild(note('Loading…'));
-        fetchWyzie(buildWyzieUrl(ctx.id, ctx.tv ? ctx.s : '', ctx.tv ? ctx.e : ''), (subs, error) => {
-          if (view !== 'search') return;
-          if (error) return keyForm(error);
+        const turn = ++wyzieTurn;
+        const stale = () => turn !== wyzieTurn || view !== 'search' || !body.isConnected;
+        getWyzieSources(sources => {
+          if (stale()) return;
+          const source = pickWyzieSource(sources);
+          const sourcePicker = makeSourcePicker(sources, source, run);
+          sourcePicker.style.cssText = FIELD;
           body.textContent = '';
-          if (!subs.length) { body.appendChild(note('No subtitles found.')); return; }
-          const names = new Map(subs.map(s => [s.lang, s.langName]));
-          const picker = el('select', FIELD);
-          [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(`${name} (${subs.filter(s => s.lang === code).length})`, code)));
-          picker.add(new Option('All languages', ''));
-          const saved = GM_getValue('subLang', 'en');
-          picker.value = saved === '' || names.has(saved) ? saved : names.has('en') ? 'en' : '';
-          const list = el('div');
-          const show = () => {
-            list.textContent = '';
-            subs.filter(s => !picker.value || s.lang === picker.value).sort((a, b) => a.ai - b.ai).forEach(s => {
-              const b = item({ label: s.fileName || (s.langName + ' subtitle'), sub: [s.langName, s.format.toUpperCase(), s.source, s.ai ? 'AI translation' : ''].filter(Boolean).join(' · '),
-                onClick: () => { view = addedTo(); render(); loadUrl(s.url, s.fileName || `${s.langName} (${s.format.toUpperCase()})`, s.format === 'ssa' ? 'ass' : s.format, addSlot); } });
-              list.appendChild(b);
-            });
-          };
-          picker.onchange = () => { GM_setValue('subLang', picker.value); show(); };
-          show();
-          body.append(boxed(picker), list);
+          body.append(boxed(sourcePicker), note('Loading…'));
+          searchWyzie(wyzieCache, buildWyzieUrl(ctx.id, ctx.tv ? ctx.s : '', ctx.tv ? ctx.e : '', source), (subs, error) => {
+            if (stale()) return;
+            if (error === 'Key rejected') return keyForm(error);
+            if (error && error !== 'Pro-only source') { keyForm(error); body.prepend(boxed(sourcePicker)); return; }
+            body.textContent = '';
+            if (error || !subs.length) { body.append(boxed(sourcePicker), note(error || 'No subtitles found.')); return; }
+            const names = new Map(subs.map(s => [s.lang, s.langName]));
+            const picker = el('select', FIELD);
+            [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(`${name} (${subs.filter(s => s.lang === code).length})`, code)));
+            picker.add(new Option('All languages', ''));
+            const saved = GM_getValue('subLang', 'en');
+            picker.value = saved === '' || names.has(saved) ? saved : names.has('en') ? 'en' : '';
+            const list = el('div');
+            const show = () => {
+              list.textContent = '';
+              subs.filter(s => !picker.value || s.lang === picker.value).sort((a, b) => a.ai - b.ai).forEach(s => {
+                const b = item({ label: s.fileName || (s.langName + ' subtitle'), sub: [s.langName, s.format.toUpperCase(), s.source, s.ai ? 'AI translation' : ''].filter(Boolean).join(' · '),
+                  onClick: () => { view = addedTo(); render(); loadUrl(s.url, s.fileName || `${s.langName} (${s.format.toUpperCase()})`, s.format === 'ssa' ? 'ass' : s.format, addSlot); } });
+                list.appendChild(b);
+              });
+            };
+            picker.onchange = () => { GM_setValue('subLang', picker.value); show(); };
+            show();
+            body.append(boxed(sourcePicker, picker), list);
+          });
         });
       }
       run();
@@ -2133,12 +2147,16 @@
   function getWyzieKey() {
     return GM_getValue('wyzieKey', '');
   }
-  function buildWyzieUrl(id, s, e) {
-    let url = `https://sub.wyzie.io/search?id=${id}&format=srt,vtt,ass&source=opensubtitles,subf2m&key=${encodeURIComponent(getWyzieKey())}`;
+  function buildWyzieUrl(id, s, e, source) {
+    let url = `https://sub.wyzie.io/search?id=${id}&format=srt,vtt,ass&source=${encodeURIComponent(source)}&key=${encodeURIComponent(getWyzieKey())}`;
     if (s && e) url += `&season=${s}&episode=${e}`;
     return url;
   }
   function describeError(status, json) {
+    const said = `${(json && json.message) || ''} ${(json && json.details) || ''}`;
+    if (status === 403 && /not available on free plan/i.test(said)) return 'Pro-only source';
+    if (status === 403 && /on hold/i.test(said)) return 'Key on hold';
+    if (status === 403 && /paid feature/i.test(said)) return 'Pro-only feature';
     if (status === 401 || status === 403) return 'Key rejected';
     if (status === 402 || status === 429) return 'Request limit reached';
     return (json && json.message) || `Subtitle service error (${status})`;
@@ -2165,6 +2183,53 @@
         cb([], describeError(r.status, json));
       },
       onerror: () => cb([], 'Could not reach the subtitle service')
+    });
+  }
+  // The sources your key can use, from Wyzie's live list (this check costs no request). Kept for this page per key;
+  // if it fails, only the default source is offered and the check is tried again next time.
+  const WYZIE_DEFAULT_SOURCE = 'charlie';
+  const WYZIE_SOURCE_NOTES = { oscar: 'Hebrew only' };
+  const wyzieSourceLists = new Map();
+  function getWyzieSources(cb) {
+    const key = getWyzieKey();
+    if (wyzieSourceLists.has(key)) return cb(wyzieSourceLists.get(key));
+    const fallback = () => cb([{ key: WYZIE_DEFAULT_SOURCE, tier: 'free' }]);
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url: `https://sub.wyzie.io/sources?key=${encodeURIComponent(key)}`,
+      onload: r => {
+        let json = null;
+        try { json = JSON.parse(r.responseText); } catch {}
+        const usable = json && json.key && json.key.valid === true && Array.isArray(json.tiered)
+          ? json.tiered.filter(x => x && typeof x.key === 'string' && x.available !== false) : [];
+        if (!usable.length) return fallback();
+        usable.sort((a, b) => (b.key === WYZIE_DEFAULT_SOURCE) - (a.key === WYZIE_DEFAULT_SOURCE));
+        wyzieSourceLists.set(key, usable);
+        cb(usable);
+      },
+      onerror: fallback
+    });
+  }
+  // The remembered source, or the default one if your key can no longer use it.
+  function pickWyzieSource(sources) {
+    const has = k => sources.some(x => x.key === k);
+    const saved = GM_getValue('subSource', WYZIE_DEFAULT_SOURCE);
+    return has(saved) ? saved : has(WYZIE_DEFAULT_SOURCE) ? WYZIE_DEFAULT_SOURCE : sources[0].key;
+  }
+  function makeSourcePicker(sources, current, onPick) {
+    const sel = document.createElement('select');
+    sel.title = 'Source';
+    sources.forEach(x => sel.add(new Option(['Source: ' + x.key, x.tier === 'paid' ? 'Pro' : 'Free', WYZIE_SOURCE_NOTES[x.key]].filter(Boolean).join(' · '), x.key)));
+    sel.value = current;
+    sel.onchange = () => { GM_setValue('subSource', sel.value); onPick(); };
+    return sel;
+  }
+  // Searches one source. A successful answer is kept in the given cache, so switching back does not ask again.
+  function searchWyzie(cache, url, cb) {
+    if (cache.has(url)) return cb(cache.get(url));
+    fetchWyzie(url, (subs, error) => {
+      if (!error) cache.set(url, subs);
+      cb(subs, error);
     });
   }
   function fetchText(url, cb) {
@@ -2235,12 +2300,11 @@
   function createSubButton(index, url, fallbackName, s, e, source, fileName, format) {
     const btn = document.createElement('button');
     btn.textContent = `Sub ${index}`;
-    const isSubf2m = source === 'subf2m';
     Object.assign(btn.style, {
       padding: '6px',
-      background: isSubf2m ? '#1a3a5c' : '#2e2e2e',
+      background: '#2e2e2e',
       color: '#fff',
-      border: isSubf2m ? '1px solid #4a90d9' : 'none',
+      border: 'none',
       borderRadius: '6px',
       fontWeight: 'bold',
       fontSize: '12px',
@@ -2251,16 +2315,10 @@
       ev.stopPropagation();
       if (dismissTip()) return; // the press was held to read the tooltip
       fetchText(url, txt => {
-        let filename;
-        if (isSubf2m) {
+        const filename = fileName || (() => {
           const epTag = s && e ? `_S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}` : '';
-          filename = `${fallbackName}${epTag}_${index}_subf2m.${format}`;
-        } else {
-          filename = fileName || (() => {
-            const epTag = s && e ? `_S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}` : '';
-            return `${fallbackName}${epTag}_${index}.${format}`;
-          })();
-        }
+          return `${fallbackName}${epTag}_${index}.${format}`;
+        })();
         downloadText(filename, txt);
       });
     };
@@ -2364,60 +2422,76 @@
     if (!getWyzieKey()) return addKeyForm(box, id, s, e);
     box.dataset.state = 'loading';
     addSubMessage(box, 'Loading...');
-    fetchWyzie(buildWyzieUrl(id, s, e), (subs, error) => {
+    const cache = box.wyzieCache || (box.wyzieCache = new Map());   // lasts until the menu is rebuilt
+    const turn = box.wyzieTurn = (box.wyzieTurn || 0) + 1;          // a slower, older search must not overwrite a newer one
+    // Still the latest search, and the box has not moved on to another screen since.
+    const stale = () => turn !== box.wyzieTurn || box.dataset.state !== 'loading';
+    getWyzieSources(sources => {
+      if (stale()) return;
+      const source = pickWyzieSource(sources);
+      const sourcePicker = makeSourcePicker(sources, source, () => renderWyzie(box, id, s, e));
+      sourcePicker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
       box.textContent = '';
-      box.dataset.state = error ? '' : 'done';
-      const back = document.createElement('button');
-      back.textContent = '‹ Back';
-      back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
-      back.onclick = () => renderSubs(box, id, s, e);
-      box.appendChild(back);
-      if (error) {
-        addSubMessage(box, error);
-        return addKeyForm(box, id, s, e);
-      }
-      if (!subs.length) addSubMessage(box, 'No subtitles');
-      const baseName = getCleanTitle();
-      // All languages arrive in one search; the picker only filters them, so switching costs nothing.
-      const list = document.createElement('div');
-      list.addEventListener('scroll', hideTip);
-      list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 45vh; overflow-y: auto;';
-      const picker = document.createElement('select');
-      picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
-      const names = new Map(subs.map(sub => [sub.lang, sub.langName]));
-      [...names].sort((x, y) => x[1].localeCompare(y[1])).forEach(([code, name]) => {
-        picker.add(new Option(`${name} (${subs.filter(sub => sub.lang === code).length})`, code));
-      });
-      picker.add(new Option('All languages', ''));
-      const saved = GM_getValue('subLang', 'en');
-      picker.value = saved === '' || names.has(saved) ? saved : names.has('en') ? 'en' : '';
-      const show = () => {
-        hideTip();
-        list.textContent = '';
-        const counters = {};
-        subs.filter(sub => !picker.value || sub.lang === picker.value).sort((x, y) => x.ai - y.ai).forEach(sub => {
-          const src = sub.source || 'other';
-          counters[src] = (counters[src] || 0) + 1;
-          const btn = createSubButton(counters[src], sub.url, `${baseName}.${sub.lang}${sub.ai ? '.ai' : ''}`, s, e, sub.source, sub.fileName, sub.format);
-          btn.textContent = picker.value ? `Sub ${counters[src]}` : `${sub.lang} ${counters[src]}`;
-          if (sub.ai) btn.textContent = picker.value ? 'AI' : `${sub.lang} AI`;
-          list.appendChild(btn);
-        });
-      };
-      picker.onchange = () => { GM_setValue('subLang', picker.value); show(); };
-      if (subs.length) {
-        show();
-        box.append(picker, list);
-      }
-      const change = document.createElement('button');
-      change.textContent = 'Change key';
-      change.style.cssText = 'grid-column: span 2; background: none; border: none; color: #666; font-size: 10px; text-decoration: underline; cursor: pointer;';
-      change.onclick = () => {
+      box.appendChild(sourcePicker);
+      addSubMessage(box, 'Loading...');
+      searchWyzie(cache, buildWyzieUrl(id, s, e, source), (subs, error) => {
+        if (stale()) return;
         box.textContent = '';
-        box.dataset.state = '';
-        addKeyForm(box, id, s, e);
-      };
-      box.appendChild(change);
+        box.dataset.state = error ? '' : 'done';
+        const back = document.createElement('button');
+        back.textContent = '‹ Back';
+        back.style.cssText = 'grid-column: span 2; justify-self: start; background: none; border: none; padding: 0; color: #666; font-size: 11px; cursor: pointer;';
+        back.onclick = () => renderSubs(box, id, s, e);
+        box.appendChild(back);
+        if (error !== 'Key rejected') box.appendChild(sourcePicker);
+        if (error) {
+          addSubMessage(box, error);
+          if (error === 'Pro-only source') return;     // the key is fine: pick another source
+          return addKeyForm(box, id, s, e);
+        }
+        if (!subs.length) addSubMessage(box, 'No subtitles');
+        const baseName = getCleanTitle();
+        // All languages arrive in one search; the picker only filters them, so switching costs nothing.
+        const list = document.createElement('div');
+        list.addEventListener('scroll', hideTip);
+        list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 45vh; overflow-y: auto;';
+        const picker = document.createElement('select');
+        picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
+        const names = new Map(subs.map(sub => [sub.lang, sub.langName]));
+        [...names].sort((x, y) => x[1].localeCompare(y[1])).forEach(([code, name]) => {
+          picker.add(new Option(`${name} (${subs.filter(sub => sub.lang === code).length})`, code));
+        });
+        picker.add(new Option('All languages', ''));
+        const saved = GM_getValue('subLang', 'en');
+        picker.value = saved === '' || names.has(saved) ? saved : names.has('en') ? 'en' : '';
+        const show = () => {
+          hideTip();
+          list.textContent = '';
+          const counters = {};
+          subs.filter(sub => !picker.value || sub.lang === picker.value).sort((x, y) => x.ai - y.ai).forEach(sub => {
+            const src = sub.source || 'other';
+            counters[src] = (counters[src] || 0) + 1;
+            const btn = createSubButton(counters[src], sub.url, `${baseName}.${sub.lang}${sub.ai ? '.ai' : ''}`, s, e, sub.source, sub.fileName, sub.format);
+            btn.textContent = picker.value ? `Sub ${counters[src]}` : `${sub.lang} ${counters[src]}`;
+            if (sub.ai) btn.textContent = picker.value ? 'AI' : `${sub.lang} AI`;
+            list.appendChild(btn);
+          });
+        };
+        picker.onchange = () => { GM_setValue('subLang', picker.value); show(); };
+        if (subs.length) {
+          show();
+          box.append(picker, list);
+        }
+        const change = document.createElement('button');
+        change.textContent = 'Change key';
+        change.style.cssText = 'grid-column: span 2; background: none; border: none; color: #666; font-size: 10px; text-decoration: underline; cursor: pointer;';
+        change.onclick = () => {
+          box.textContent = '';
+          box.dataset.state = '';
+          addKeyForm(box, id, s, e);
+        };
+        box.appendChild(change);
+      });
     });
   }
   function buildSubDropdown(card, id, s, e) {
