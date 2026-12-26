@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.8.fork
+// @version      3.0.9.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -106,6 +106,10 @@
 //    characters it cannot draw (Chinese, Japanese, Korean, Arabic, Hebrew, Thai and similar) opens as plain text
 //    automatically, using your browser's fonts instead of showing boxes; Styled forces it anyway. If the page does
 //    not allow the worker, it also falls back to plain text and says so.
+// v. In the player's subtitle menu, a Download button sits at the right of every Wyzie search result (it downloads
+//    the file without loading it) and of every listed track (it saves the file as it was loaded). Both save the
+//    original bytes, so non-English characters stay intact, and add .srt, .vtt or .ass if the name has no extension.
+//    In the search screen, the source and language pickers now stay at the top while the results scroll.
 
 (function () {
   'use strict';
@@ -1348,6 +1352,29 @@
         addTrack(name || url.split('/').pop().split('?')[0] || 'Subtitle', buf, fmtHint, slot);
       } catch (err) { setStatus('Download failed: ' + err.message); }
     }
+    // Saving a subtitle from the menu. The bytes are saved untouched; only the file name is tidied.
+    const subSaveName = (name, ext) => {
+      let n = String(name || 'subtitle').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 150) || 'subtitle';
+      if (!/\.(srt|vtt|ass|ssa)$/i.test(n)) n += '.' + (ext || 'srt');
+      return n;
+    };
+    function saveSubtitle(name, ext, buf) {
+      downloadText(subSaveName(name, ext), buf);
+      notice('Saved: ' + subSaveName(name, ext));
+    }
+    function saveTrack(t) {
+      let ext = t.fmt;
+      if (!ext) { try { ext = subDetect(subDecode(t.buf, t.enc)); } catch {} }
+      saveSubtitle(t.name, ext, t.buf);
+    }
+    async function saveResult(r) {
+      setStatus('Downloading…');
+      try {
+        const buf = await subFetchBuffer(r.url);
+        setStatus('');
+        saveSubtitle(r.fileName || `${r.langName} (${r.format.toUpperCase()})`, r.format, buf);
+      } catch (err) { setStatus('Download failed: ' + err.message); }
+    }
     ['dragenter', 'dragover'].forEach(t => $player.addEventListener(t, ev => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')) ev.preventDefault(); }));
     $player.addEventListener('drop', ev => {
       const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
@@ -1403,7 +1430,7 @@
       reset: 'M4 4v6h6M5 10a8 8 0 1 1-1 5', cc: 'M3 5h18v14H3zM7 14h4M13 14h4M7 11h2M11 11h6', second: 'M3 4h18v16H3zM7 8h10M7 16h10',
       time: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2', look: 'M5 19L12 5l7 14M8 14h8', add: 'M12 4v12M6 10l6-6 6 6M4 20h16',
       search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM16 16l5 5', file: 'M6 3h8l5 5v13H6zM14 3v5h5', link: 'M10 14l4-4M8 11l-3 3a4 4 0 0 0 5 5l3-3M16 13l3-3a4 4 0 0 0-5-5l-3 3',
-      close: 'M6 6l12 12M18 6L6 18',
+      close: 'M6 6l12 12M18 6L6 18', download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
       move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
       eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z'
     };
@@ -1435,13 +1462,24 @@
       const text = el('span', 'flex: 1; min-width: 0;');
       text.appendChild(el('div', 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;', o.label));
       if (o.sub) text.appendChild(el('div', 'font-size: 11px; opacity: .6;', o.sub));
-      b.append(lead, text);
+      if (!o.noTick) b.appendChild(lead);      // search results are never ticked, so they keep no column for it
+      b.appendChild(text);
       if (o.value) b.appendChild(el('span', 'max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .65;', o.value));
       if (o.to) b.appendChild(icon('next', 14));
       b.onclick = o.onClick || (() => { view = o.to; render(); });
       if (o.disabled) { b.disabled = true; b.style.opacity = '.4'; }
-      panel.appendChild(b);
-      return b;
+      if (!o.action) { panel.appendChild(b); return b; }
+      // A second button at the right of the row (a button cannot sit inside a button, so the row becomes a pair).
+      const wrap = el('div', 'display: flex; align-items: center; width: 100%;');
+      b.style.width = 'auto'; b.style.flex = '1'; b.style.minWidth = '0'; b.style.paddingRight = '4px';
+      const act = hover(el('button', 'display: flex; flex: none; padding: 8px; margin-right: 2px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer;'));
+      act.title = o.action.title;
+      act.setAttribute('aria-label', o.action.title);
+      act.appendChild(icon(o.action.icon, 16));
+      act.onclick = ev => { ev.stopPropagation(); o.action.onClick(); };
+      wrap.append(b, act);
+      panel.appendChild(wrap);
+      return wrap;
     }
     const PARENT = { first: 'main', two: 'main', add: 'main', search: 'add', url: 'add', tracks: 'first', timing: 'first', look: 'first', encoding: 'first', second: 'two', timing2: 'two', look2: 'two', encoding2: 'two' };
     function head(text, right) {
@@ -1675,7 +1713,7 @@
         item({ label: 'Off', checked: !chosen, onClick: pick(null) });
         tracks.forEach(t => {
           const elsewhere = two ? (t === current ? 'now first' : '') : (t === second ? 'now second' : '');
-          item({ label: t.name, sub: [kind(t), elsewhere].filter(Boolean).join(' · '), checked: chosen === t, onClick: pick(t) });
+          item({ label: t.name, sub: [kind(t), elsewhere].filter(Boolean).join(' · '), checked: chosen === t, onClick: pick(t), action: { icon: 'download', title: 'Download', onClick: () => saveTrack(t) } });
         });
         panel.appendChild(statusEl);
         return;
@@ -1799,6 +1837,7 @@
         body.append(boxed(el('div', warn ? 'color: #fcd34d;' : 'opacity: .8;', warn || 'Wyzie needs your own API key. It is saved by your userscript manager.'), input, save, help));
       };
       async function run() {
+        panel.insertBefore(statusEl, body);   // back above the body, in case it was in the pinned bar
         if (!getWyzieKey()) return keyForm('');
         badge.refresh();
         body.textContent = '';
@@ -1830,13 +1869,21 @@
               list.textContent = '';
               subs.filter(s => !picker.value || s.lang === picker.value).sort((a, b) => a.ai - b.ai).forEach(s => {
                 const b = item({ label: s.fileName || (s.langName + ' subtitle'), sub: [s.langName, s.format.toUpperCase(), s.source, s.ai ? 'AI translation' : ''].filter(Boolean).join(' · '),
-                  onClick: () => { view = addedTo(); render(); loadUrl(s.url, s.fileName || `${s.langName} (${s.format.toUpperCase()})`, s.format === 'ssa' ? 'ass' : s.format, addSlot); } });
+                  onClick: () => { view = addedTo(); render(); loadUrl(s.url, s.fileName || `${s.langName} (${s.format.toUpperCase()})`, s.format === 'ssa' ? 'ass' : s.format, addSlot); },
+                  noTick: true, action: { icon: 'download', title: 'Download', onClick: () => saveResult(s) } });
                 list.appendChild(b);
               });
             };
-            picker.onchange = () => { GM_setValue('subLang', picker.value); show(); };
+            picker.onchange = () => { GM_setValue('subLang', picker.value); show(); panel.scrollTop = 0; };
             show();
-            body.append(boxed(sourcePicker, picker), list);
+            // The pickers (and any status message) stay under the header; only the results scroll.
+            const top = panel.firstChild;
+            top.style.zIndex = '2';
+            const bar = el('div', 'position: sticky; z-index: 1; backdrop-filter: blur(20px);');
+            bar.style.top = (top.offsetHeight - 1) + 'px';
+            bar.style.background = getComputedStyle(panel).backgroundColor;
+            bar.append(boxed(sourcePicker, picker), statusEl);
+            body.append(bar, list);
           });
         });
       }
