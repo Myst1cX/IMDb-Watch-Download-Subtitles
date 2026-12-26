@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.10.fork
+// @version      3.0.11.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
 // @license      MIT
@@ -82,6 +82,8 @@
 // m. ArtPlayer, with hls.js for HLS streams (loaded with the Febbox Referer): speed, picture-in-picture,
 //    fullscreen, mobile gestures, plus Quality and Audio buttons when a stream offers a choice. MP4, WebM and HLS
 //    can be watched; other formats such as MKV are download only.
+//    Web fullscreen keeps the video inside the player window, so it no longer goes black or leaves a black player
+//    behind after closing.
 // n. Resume: each movie or episode continues where you left off, with a "Start over" button. Saved after the first
 //    30 seconds, cleared past 95%, for the last 100 videos.
 // o. Subtitle menu (CC button, or C) in the style of ArtPlayer's settings: show or hide (V), First subtitle and
@@ -1014,6 +1016,8 @@
         hotkey: true
       };
       if (isHls) { options.type = 'm3u8'; options.customType = { m3u8: attachHls }; }
+      // Keep web fullscreen inside our overlay. Moved to <body>, ArtPlayer's player ends up behind the overlay.
+      A.FULLSCREEN_WEB_IN_BODY = false;
       art = new A(options);
     } catch (err) {
       fail('The player could not start (' + (err && err.message || err) + ').');
