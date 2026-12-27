@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.17.fork
+// @version      3.0.18.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -42,7 +42,7 @@
 
 // Watch and Download
 // a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
-// b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
+// b. New watch sources: Beam (embed.beamcube.top; IMDb id, so added right away, listed first), API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
 //    a Download button that lists the files found for the title), Cine (cinesrc.st), Next (vidnext.pro), Frame
 //    (framextv.app), Nxsha (nxsha.space) and Vix (vixsrc.to). Rift, Cine, Next and Frame use TMDB ids, so their
@@ -220,6 +220,12 @@
     return tmdbCache.get(imdbId);
   }
   const PLAYERS_IMDB = [
+    {
+      // Beam (embed.beamcube.top, from fli.cx): takes IMDb or TMDB ids, no key. sub=en prefers English subtitles; color matches its button.
+      name: 'Beam', color: '#f1b248', textColor: '#000',
+      movie: id => `https://embed.beamcube.top/embed/movie/${id}?sub=en&color=f1b248`,
+      tv: (id, s, e) => `https://embed.beamcube.top/embed/tv/${id}/${s}/${e}?sub=en&color=f1b248`
+    },
     {
       name: 'Src', color: '#125784', textColor: '#bad8eb',
       movie: id => `https://vsembed.ru/embed/movie/${id}`,
