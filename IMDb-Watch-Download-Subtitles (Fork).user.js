@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         IMDb Watch, Download & Subtitles (Fork)
+// @name         IMDb Watch, Download & Subtitles + VidxStream + Framextv + Removed EmbedWave (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.16.fork
+// @version      3.0.17.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -44,9 +44,10 @@
 // a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
-//    a Download button that lists the files found for the title), Cine (cinesrc.st), Next (vidnext.pro), Wave
-//    (embedwave.cc) and Nxsha (nxsha.space). Rift, Cine, Next and Wave use TMDB ids, so their buttons are added after the
-//    TMDB lookup. Nxsha uses the IMDb id, so its button is added right away, with no lookup.
+//    a Download button that lists the files found for the title), Cine (cinesrc.st), Next (vidnext.pro), Frame
+//    (framextv.app), Nxsha (nxsha.space) and Vix (vixsrc.to). Rift, Cine, Next and Frame use TMDB ids, so their
+//    buttons are added after the TMDB lookup. Nxsha and Vix use the IMDb id, so their buttons are added right away,
+//    with no lookup.
 //    Feb opens a popup where you first pick the source: ShowBox, the share saved for this title, or a share link you
 //    paste. Nothing is looked up before you choose. It then lists every quality, each with Watch (plays in the page),
 //    Download (opens the m3u8/mp4 link) and Copy. Links are never opened by themselves. Its footer links (Change
@@ -244,6 +245,12 @@
       name: 'Nxsha', color: '#C026D3', textColor: '#fff',
       movie: id => `https://nxsha.space/embed/movie/${id}?sub=en&disable_app_ad=true`,
       tv: (id, s, e) => `https://nxsha.space/embed/tv/${id}/${s}/${e}?sub=en&disable_app_ad=true`
+    },
+    {
+      // VixSrc: takes IMDb or TMDB ids, no key. primaryColor matches its button; lang=en prefers the English audio track.
+      name: 'Vix', color: '#65A30D', textColor: '#fff',
+      movie: id => `https://vixsrc.to/movie/${id}?primaryColor=65A30D&lang=en`,
+      tv: (id, s, e) => `https://vixsrc.to/tv/${id}/${s}/${e}?primaryColor=65A30D&lang=en`
     }
   ];
   const PLUS_PARAMS = 'autoplay=true&autonext=false&nextbutton=true&poster=true&title=true' +
@@ -285,10 +292,10 @@
       tv: (id, s, e) => `https://vidnext.pro/tv/${id}/${s}/${e}?theme=16A34A&episodes=1&autonext=1`
     },
     {
-      // EmbedWave: TMDB ids only, no key. Left on its default server; "nobrand" is reserved for its partners, so not used.
-      name: 'Wave', color: '#2563EB', textColor: '#fff',
-      movie: id => `https://embedwave.cc/embed/movie/${id}`,
-      tv: (id, s, e) => `https://embedwave.cc/embed/tv/${id}/${s}/${e}`
+      // frameXTV: TMDB ids, no key. Its defaults already turn on autoplay, skip intro and the episode drawer, so no parameters.
+      name: 'Frame', color: '#DB2777', textColor: '#fff',
+      movie: id => `https://framextv.app/embed/${id}`,
+      tv: (id, s, e) => `https://framextv.app/embed/${id}/${s}/${e}`
     },
     {
       name: 'Easy', color: '#125784', textColor: '#fff', deprecated: true,
