@@ -4,7 +4,7 @@
 
 # IMDb Watch, Download & Subtitles (Fork)
 
-LATEST VERSION: v3.0.16.fork
+LATEST VERSION: v3.0.18.fork
 
 A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages, with a companion page that extracts audio from videos for Whisper subtitles.
 
