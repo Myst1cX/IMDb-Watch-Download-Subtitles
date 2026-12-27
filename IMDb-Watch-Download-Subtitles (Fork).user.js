@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         IMDb Watch, Download & Subtitles + VidxStream + Framextv + Removed EmbedWave (Fork)
+// @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
 // @version      3.0.17.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
