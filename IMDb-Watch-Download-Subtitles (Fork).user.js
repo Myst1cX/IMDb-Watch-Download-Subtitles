@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.18.fork
+// @version      3.0.19.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -41,7 +41,7 @@
 // WHAT THE FORK VERSION CHANGES:
 
 // Watch and Download
-// a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl) or Streamrip (streamrip.fun). Fast opens vidfast.vc instead of vidfast.pro.
+// a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl), Streamrip (streamrip.fun) or VidVault (vidvault.to). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: Beam (embed.beamcube.top; IMDb id, so added right away, listed first), API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
 //    a Download button that lists the files found for the title), Cine (cinesrc.st), Next (vidnext.pro), Frame
@@ -2950,6 +2950,8 @@
     wait.disabled = true;
     wait.style.cssText = 'display: block; width: 100%; margin: 2px 0; padding: 4px 10px; background: #e5e7eb; color: #6b7280; border: none; border-radius: 6px; font-weight: bold; font-size: 13px; white-space: nowrap;';
     dd.appendChild(wait);
+    // VidVault: same path as VidSrc, with the IMDb id, so no lookup is needed. It stays below Streamrip, which replaces its placeholder in place.
+    dd.appendChild(createPlayerBtn('VidVault', '#be123c', '#fff', `https://vidvault.to/${tail}`));
     let asked = false;
     // Look the title up only when the menu is first opened, so episode lists don't fire a lookup per card.
     btn.addEventListener('click', () => {
