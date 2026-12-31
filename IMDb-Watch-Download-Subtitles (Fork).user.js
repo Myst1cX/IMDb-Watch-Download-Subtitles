@@ -40,7 +40,7 @@
 // THIS USERSCRIPT IS A FORK OF THE ORIGINAL.
 // WHAT THE FORK VERSION CHANGES:
 
-// Watch and Download
+// Watch and Download 
 // a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl), Streamrip (streamrip.fun) or VidVault (vidvault.to). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: Beam (embed.beamcube.top; IMDb id, so added right away, listed first), API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
