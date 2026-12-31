@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.19.fork
+// @version      3.0.20.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -40,7 +40,7 @@
 // THIS USERSCRIPT IS A FORK OF THE ORIGINAL.
 // WHAT THE FORK VERSION CHANGES:
 
-// Watch and Download 
+// Watch and Download
 // a. Download opens a menu: VidSrc (dl.vidsrc.party, replacing dl.vidsrc.vip), Nxsha (nxsha.space/dl), Streamrip (streamrip.fun) or VidVault (vidvault.to). Fast opens vidfast.vc instead of vidfast.pro.
 // b. New watch sources: Beam (embed.beamcube.top; IMDb id, so added right away, listed first), API (vaplayer.ru; VidAPI aka StreamIMDB), Feb (Febbox, also febcloud; uses your own Febbox
 //    token, entered like the Wyzie key), Up (vidup.to), Vidy (vidy.st), Rift (vidrift.net; its player also has
@@ -56,7 +56,10 @@
 //    For ShowBox, a tab opens with the title already searched. Tap the right result and its share link goes back to
 //    IMDb and the tab closes. If the tab shows a check, pass it there. Userscript managers that cannot open and
 //    follow a tab match the title automatically instead.
-// c. Easy, King, Ify and Plus are kept, faded and struck through, under a collapsed "Discontinued" toggle.
+// c. Easy, King, Ify and Plus are kept, faded and struck through, under a "Retired" tab. The "Active" and "Retired"
+//    tabs sit at the bottom of the Watch menu and stay put; they appear with the TMDB-based sources. The menu never
+//    grows past the visible screen: if one column does not fit it switches to two, and if that is still too tall the
+//    list scrolls above the tabs. The Watch, Download and Subs menus are all capped to the visible screen (dvh).
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
 // Subtitles
@@ -267,7 +270,7 @@
     '&logourl=https%3A%2F%2Fi.ibb.co%2F67wTJd9R%2Fpngimg-com-netflix-PNG11.png' +
     '&font=Roboto&fontcolor=FFFFFF&fontsize=22&opacity=0.5';
   // Order matters: working sources first, then sources that look discontinued
-  // (kept in the code, struck-through, collapsed under "Discontinued").
+  // (kept in the code, struck-through, under the "Retired" tab).
   const PLAYERS_TMDB = [
     {
       name: 'Up', color: '#0f766e', textColor: '#fff',
@@ -2302,26 +2305,6 @@
     btn.addEventListener('click', e => { e.stopPropagation(); if (onClick) onClick(); else window.open(url, '_blank'); });
     return btn;
   }
-  function appendTmdbPlayers(dd, getUrl) {
-    const toggle = document.createElement('button');
-    const group = document.createElement('div');
-    const line = document.createElement('div');
-    line.style.cssText = 'border-top: 1px solid #ccc; margin: 4px 0 2px;';
-    toggle.textContent = 'Discontinued ▸';
-    toggle.style.cssText = 'display: block; width: 100%; margin: 2px 0; padding: 4px 10px; background: #fee2e2; color: #b91c1c; border: none; border-radius: 6px; font-weight: bold; font-size: 11px; white-space: nowrap; cursor: pointer; text-align: center;';
-    group.style.display = 'none';
-    toggle.addEventListener('click', e => {
-      e.stopPropagation();
-      e.preventDefault();
-      const open = group.style.display === 'none';
-      group.style.display = open ? 'block' : 'none';
-      toggle.textContent = open ? 'Discontinued ▾' : 'Discontinued ▸';
-    });
-    PLAYERS_TMDB.forEach(p => (p.deprecated ? group : dd).appendChild(
-      createPlayerBtn(p.name, p.color, p.textColor, getUrl(p), p.deprecated)
-    ));
-    dd.append(line, toggle, group);
-  }
   function makePlayerDropdown(extraCSS) {
     const dd = document.createElement('div');
     dd.style.cssText = `
@@ -2330,6 +2313,67 @@
       min-width: 80px; display: none; flex-direction: column; ${extraCSS}
     `;
     return dd;
+  }
+  // The Watch menu: a list of sources and, once the TMDB lookup is done, "Active" / "Retired" tabs under it. The
+  // menu grows upwards, so tabs at the bottom stay where they are when the list changes.
+  // vh on phones includes the area behind the browser's bars, so heights use dvh (vh stays as the fallback).
+  const maxHeightCss = gap => `box-sizing: border-box; max-height: calc(100vh - ${gap}px); max-height: calc(100dvh - ${gap}px);`;
+  const LIST_CSS = 'flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr; grid-auto-rows: max-content; column-gap: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;';
+  function makeWatchMenu(extraCSS) {
+    const dd = makePlayerDropdown(`${extraCSS} overflow: hidden;`);
+    dd.className = 'watch-dd';
+    const active = document.createElement('div');
+    active.style.cssText = LIST_CSS;
+    dd.appendChild(active);
+    dd.list = active;
+    // Called whenever the menu opens, changes or the screen resizes: one column if it fits, otherwise two.
+    dd.fit = () => {
+      if (dd.style.display !== 'flex') return;
+      const shown = dd.retired && active.style.display === 'none' ? dd.retired : active;
+      shown.style.gridTemplateColumns = '1fr';
+      if (shown.scrollHeight > shown.clientHeight + 1) shown.style.gridTemplateColumns = 'repeat(2, minmax(64px, 1fr))';
+    };
+    dd.onOpen = () => {
+      if (dd.select) dd.select(false); else dd.fit();
+      active.scrollTop = 0;
+    };
+    return dd;
+  }
+  function appendTmdbPlayers(dd, getUrl) {
+    const retired = document.createElement('div');
+    retired.style.cssText = LIST_CSS;
+    retired.style.display = 'none';
+    PLAYERS_TMDB.forEach(p => (p.deprecated ? retired : dd.list).appendChild(
+      createPlayerBtn(p.name, p.color, p.textColor, getUrl(p), p.deprecated)
+    ));
+    const bar = document.createElement('div');
+    bar.style.cssText = 'flex: none; display: flex; gap: 4px; min-width: 116px; border-top: 1px solid #ccc; margin-top: 4px; padding-top: 4px;';
+    const tabs = ['Active', 'Retired'].map((label, i) => {
+      const tab = document.createElement('button');
+      tab.textContent = label;
+      tab.style.cssText = 'flex: 1; padding: 6px; border: none; border-radius: 6px; font-weight: bold; font-size: 11px; white-space: nowrap; cursor: pointer;';
+      tab.addEventListener('click', e => {
+        e.stopPropagation();
+        e.preventDefault();
+        dd.select(i === 1);
+      });
+      bar.appendChild(tab);
+      return tab;
+    });
+    dd.retired = retired;
+    dd.select = showRetired => {
+      dd.list.style.display = showRetired ? 'none' : 'grid';
+      retired.style.display = showRetired ? 'grid' : 'none';
+      tabs.forEach((tab, i) => {
+        const on = (i === 1) === showRetired;
+        tab.style.background = on ? '#125784' : '#e3eef6';
+        tab.style.color = on ? '#bad8eb' : '#125784';
+        tab.setAttribute('aria-pressed', String(on));
+      });
+      dd.fit();
+    };
+    dd.append(retired, bar);
+    dd.select(false);
   }
   function attachToggle(triggerBtn, dd, scopeEl) {
     let closeListener = null;
@@ -2342,6 +2386,9 @@
         if (closeListener) { document.removeEventListener('click', closeListener, true); closeListener = null; }
       } else {
         dd.style.display = 'flex';
+        if (dd.onOpen) dd.onOpen();
+        // On an episode list the menu is part of the page: bring it into view if it opened off screen.
+        if (scopeEl && getComputedStyle(scopeEl).position !== 'fixed') dd.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         setTimeout(() => {
           closeListener = ev => {
             if (!dd.contains(ev.target) && !triggerBtn.contains(ev.target)) {
@@ -2706,7 +2753,7 @@
       picker.value = names.has(saved) ? saved : names.has('eng') ? 'eng' : picker.options[0].value;
       const list = document.createElement('div');
       list.addEventListener('scroll', hideTip);
-      list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; overflow-y: auto; overflow-x: hidden;';
+      list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; max-height: 45dvh; overflow-y: auto; overflow-x: hidden;';
       const fill = () => {
         list.textContent = '';
         subs.filter(x => x.lang === picker.value).forEach((x, n) => {
@@ -2857,7 +2904,7 @@
         // All languages arrive in one search; the picker only filters them, so switching costs nothing.
         const list = document.createElement('div');
         list.addEventListener('scroll', hideTip);
-        list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; overflow-y: auto; overflow-x: hidden;';
+        list.style.cssText = 'grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 45vh; max-height: 45dvh; overflow-y: auto; overflow-x: hidden;';
         const picker = document.createElement('select');
         picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
         const names = new Map(subs.map(sub => [sub.lang, sub.langName]));
@@ -2898,7 +2945,7 @@
       background: white; color: #111; border: 1px solid #ccc; border-radius: 6px;
       padding: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
       z-index: 10000; display: grid; grid-template-columns: repeat(2, 1fr);
-      gap: 6px; min-width: 140px;
+      gap: 6px; min-width: 140px; grid-auto-rows: max-content; overflow-y: auto; ${maxHeightCss(90)}
     `;
     box.addEventListener('click', ev => ev.stopPropagation());
     card.appendChild(box);
@@ -2915,11 +2962,11 @@
       const ep = parseEpisode(card, season);
       if (!ep) return;
       if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
-      const dd = makePlayerDropdown('position: absolute; right: 8px; bottom: 50%; z-index: 10000;');
-      PLAYERS_IMDB.forEach(p => dd.appendChild(
+      const dd = makeWatchMenu(`position: absolute; right: 8px; bottom: 50%; z-index: 10000; ${maxHeightCss(90)}`);
+      PLAYERS_IMDB.forEach(p => dd.list.appendChild(
         createPlayerBtn(p.name, p.color, p.textColor, p.tv(imdbId, ep.s, ep.e))
       ));
-      appendFebboxBtn(dd, { id: imdbId, tv: true, s: ep.s, e: ep.e });
+      appendFebboxBtn(dd.list, { id: imdbId, tv: true, s: ep.s, e: ep.e });
       const btn = document.createElement('button');
       btn.className = 'watch-ep-btn';
       btn.textContent = 'Watch';
@@ -2941,7 +2988,7 @@
   }
   function attachDownloadMenu(btn, container, imdbId, ep, place) {
     const tail = ep ? `tv/${ep.seriesId}/${ep.s}/${ep.e}` : `movie/${imdbId}`;
-    const dd = makePlayerDropdown(`position: absolute; ${place}`);
+    const dd = makePlayerDropdown(`position: absolute; overflow-y: auto; ${place}`);
     dd.appendChild(createPlayerBtn('VidSrc', '#125784', '#bad8eb', `https://dl.vidsrc.party/${tail}`));
     // Nxsha: its own download endpoint (/dl/movie/{id} or /dl/tv/{id}/{s}/{e}); it takes the IMDb id, so no lookup is needed.
     dd.appendChild(createPlayerBtn('Nxsha', '#C026D3', '#fff', `https://nxsha.space/dl/${tail}`));
@@ -2985,7 +3032,7 @@
         borderRadius: '6px', fontSize: '12px',
         opacity: '0.95', display: 'block'
       });
-      attachDownloadMenu(btn, card, imdbId, { seriesId: imdbId, s: ep.s, e: ep.e }, 'right: 8px; bottom: 50%; z-index: 10000;');
+      attachDownloadMenu(btn, card, imdbId, { seriesId: imdbId, s: ep.s, e: ep.e }, `right: 8px; bottom: 50%; z-index: 10000; ${maxHeightCss(90)}`);
       card.appendChild(btn);
     });
   }
@@ -3039,11 +3086,11 @@
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; bottom: 10px; right: 10px; z-index: 10003; font-family: Arial;';
     const ep = getEpisodePageInfo();
-    const dd = makePlayerDropdown('position: absolute; right: 0; bottom: calc(100% + 104px); max-height: calc(100vh - 170px); overflow-y: auto; z-index: 10004;');
-    PLAYERS_IMDB.forEach(p => dd.appendChild(
+    const dd = makeWatchMenu(`position: absolute; right: 0; bottom: calc(100% + 104px); z-index: 10004; ${maxHeightCss(170)}`);
+    PLAYERS_IMDB.forEach(p => dd.list.appendChild(
       createPlayerBtn(p.name, p.color, p.textColor, ep ? p.tv(ep.seriesId, ep.s, ep.e) : p.movie(imdbId))
     ));
-    appendFebboxBtn(dd, ep ? { id: ep.seriesId, tv: true, s: ep.s, e: ep.e } : { id: imdbId, tv: false });
+    appendFebboxBtn(dd.list, ep ? { id: ep.seriesId, tv: true, s: ep.s, e: ep.e } : { id: imdbId, tv: false });
     const btn = document.createElement('button');
     btn.id = 'watch-main-btn';
     btn.textContent = 'Watch';
@@ -3080,7 +3127,7 @@
       borderRadius: '6px', display: 'block',
       filter: 'drop-shadow(0 10px 8px rgba(0,0,0,0.2))'
     });
-    attachDownloadMenu(btn, container, imdbId, getEpisodePageInfo(), 'right: 0; bottom: calc(100% + 54px); z-index: 10004;');
+    attachDownloadMenu(btn, container, imdbId, getEpisodePageInfo(), `right: 0; bottom: calc(100% + 54px); z-index: 10004; ${maxHeightCss(170)}`);
     container.appendChild(btn);
     document.body.appendChild(container);
   }
@@ -3107,7 +3154,7 @@
       padding: 6px; display: none; color: #111;
       grid-template-columns: repeat(2, 1fr); gap: 6px;
       min-width: 140px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-      z-index: 10003;
+      z-index: 10003; grid-auto-rows: max-content; overflow-y: auto; ${maxHeightCss(170)}
     `;
     btn.onclick = e => {
       e.stopPropagation();
@@ -3127,6 +3174,7 @@
   }
   function init() {
     document.addEventListener('pointerdown', hideTip, true);
+    window.addEventListener('resize', () => document.querySelectorAll('.watch-dd').forEach(dd => dd.fit()));
     const titleText = getTitleText();
     const isEpisodes = location.pathname.includes('/episodes');
     const isTvSeries = titleText.includes('TV Series') || titleText.includes('TV Mini Series');
