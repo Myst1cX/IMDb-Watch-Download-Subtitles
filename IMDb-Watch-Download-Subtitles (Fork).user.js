@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.20.fork
+// @version      3.0.21.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -63,7 +63,7 @@
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
 // Subtitles
-// e. Subs offers three choices: Wyzie, OpenSubtitles (no key; a language picker and download buttons) and Whisper.
+// e. Subs offers three choices: Wyzie, OpenSubtitles (no key; a language picker with the number of subtitles per language, and download buttons) and Whisper.
 // f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
 //    removed, and is stored by the userscript manager. A "Source" list marks each source Free or Pro and shows only
 //    the ones your key can use. Only the source you pick is searched. The list starts on "Pick a source…", so
@@ -2748,7 +2748,7 @@
       const names = new Map(subs.map(x => [x.lang, osLangName(x.lang)]));
       const picker = document.createElement('select');
       picker.style.cssText = 'grid-column: span 2; font-size: 12px; padding: 3px; background: #fff; color: #111;';
-      [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(name, code)));
+      [...names].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => picker.add(new Option(`${name} (${subs.filter(x => x.lang === code).length})`, code)));
       const saved = GM_getValue('osLang', 'eng');
       picker.value = names.has(saved) ? saved : names.has('eng') ? 'eng' : picker.options[0].value;
       const list = document.createElement('div');
