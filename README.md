@@ -4,14 +4,15 @@
 
 # IMDb Watch, Download & Subtitles (Fork)
 
-LATEST VERSION: v3.0.19.fork
+LATEST VERSION: v3.0.20.fork
 
 A userscript that adds Watch, Download and Subtitle buttons to IMDb title pages, with a companion page that extracts audio from videos for Whisper subtitles.
 
 ## Features
 
 - Watch movies and episodes from several sources.
-- Dead sources are kept under a collapsed "Discontinued" toggle in case they return.
+- The Watch menu has two tabs at the bottom: **Active** for working sources and **Retired** for dead ones, kept in case they return.
+- A long list of sources is compacted to fit your screen: it switches from one column to two, and if that is still too tall, the list scrolls while the tabs stay in place.
 - Download movies and episodes through VidSrc, Nxsha, Streamrip or VidVault.
 - Feb source: Plays Febbox streams in a custom built-in player that resumes where you left off. In it, you can load or download subtitles from the subtitle menu and show two subtitles at once, each with its own delay and appearance settings. Every other watch source opens in its own player and has only that player's features.
 - Search Wyzie subtitles by source, in all languages (SRT, VTT and ASS).
