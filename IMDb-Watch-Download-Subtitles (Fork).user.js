@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.21.fork
+// @version      3.0.22.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -59,7 +59,8 @@
 // c. Easy, King, Ify and Plus are kept, faded and struck through, under a "Retired" tab. The "Active" and "Retired"
 //    tabs sit at the bottom of the Watch menu and stay put; they appear with the TMDB-based sources. The menu never
 //    grows past the visible screen: if one column does not fit it switches to two, and if that is still too tall the
-//    list scrolls above the tabs. The Watch, Download and Subs menus are all capped to the visible screen (dvh).
+//    list scrolls above the tabs. On an episode list, the three menus open just above that episode's buttons (or below
+//    them if there is more room there) and are sized to that space, without moving the page. The Watch, Download and Subs menus are all capped to the visible screen (dvh).
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
 // Subtitles
@@ -2370,10 +2371,32 @@
         tab.style.color = on ? '#bad8eb' : '#125784';
         tab.setAttribute('aria-pressed', String(on));
       });
+      // The divider goes between the tabs and the list, whichever side the tabs are on.
+      const down = dd.style.flexDirection === 'column-reverse';
+      Object.assign(bar.style, down
+        ? { borderTop: 'none', borderBottom: '1px solid #ccc', margin: '0 0 4px', padding: '0 0 4px' }
+        : { borderTop: '1px solid #ccc', borderBottom: 'none', margin: '4px 0 0', padding: '4px 0 0' });
       dd.fit();
     };
     dd.append(retired, bar);
     dd.select(false);
+  }
+  // Episode list menus: the room around a card changes as you scroll, so it is measured each time one opens. The menu
+  // sits above the card's three buttons, or below the card when the top of the screen is too close. When it opens
+  // downwards the tabs go on top, next to the buttons, so they still stay put.
+  function placeEpisodeMenu(dd, card) {
+    const BUTTONS = 96;      // height taken by Subs, Download and Watch at the bottom of the card
+    const screen = window.visualViewport?.height || window.innerHeight;
+    const bottom = card.getBoundingClientRect().bottom;
+    const above = bottom - BUTTONS - 8;
+    const below = screen - bottom - 12;
+    const up = above >= 340 || above >= below;
+    dd.style.top = up ? 'auto' : 'calc(100% + 4px)';
+    dd.style.bottom = up ? BUTTONS + 'px' : 'auto';
+    dd.style.maxHeight = Math.max(160, Math.min(up ? above : below, screen - 16)) + 'px';
+    if (dd.classList.contains('watch-dd')) {
+      dd.style.flexDirection = up ? 'column' : 'column-reverse';
+    }
   }
   function attachToggle(triggerBtn, dd, scopeEl) {
     let closeListener = null;
@@ -2386,9 +2409,8 @@
         if (closeListener) { document.removeEventListener('click', closeListener, true); closeListener = null; }
       } else {
         dd.style.display = 'flex';
+        if (dd.place) dd.place();
         if (dd.onOpen) dd.onOpen();
-        // On an episode list the menu is part of the page: bring it into view if it opened off screen.
-        if (scopeEl && getComputedStyle(scopeEl).position !== 'fixed') dd.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         setTimeout(() => {
           closeListener = ev => {
             if (!dd.contains(ev.target) && !triggerBtn.contains(ev.target)) {
@@ -2976,6 +2998,7 @@
         border: 'none', cursor: 'pointer', fontWeight: 'bold',
         borderRadius: '6px', fontSize: '12px', zIndex: '9999', opacity: '0.95'
       });
+      dd.place = () => placeEpisodeMenu(dd, card);
       attachToggle(btn, dd, card);
       card.appendChild(dd);
       card.appendChild(btn);
@@ -3010,6 +3033,7 @@
         wait.replaceWith(createPlayerBtn('Streamrip', '#0f766e', '#fff', `https://streamrip.fun/${path}`));
       });
     });
+    if (container.matches('.episode-item-wrapper, .list_item')) dd.place = () => placeEpisodeMenu(dd, container);
     attachToggle(btn, dd, container);
     container.appendChild(dd);
   }
@@ -3060,6 +3084,7 @@
         ev.preventDefault();
         if (dropdown) { dropdown.remove(); dropdown = null; return; }
         dropdown = buildSubDropdown(card, imdbId, ep.s, ep.e);
+        placeEpisodeMenu(dropdown, card);
       };
       document.addEventListener('click', ev => {
         if (dropdown && !dropdown.contains(ev.target) && !btn.contains(ev.target)) { dropdown.remove(); dropdown = null; }
@@ -3174,7 +3199,7 @@
   }
   function init() {
     document.addEventListener('pointerdown', hideTip, true);
-    window.addEventListener('resize', () => document.querySelectorAll('.watch-dd').forEach(dd => dd.fit()));
+    window.addEventListener('resize', () => document.querySelectorAll('.watch-dd').forEach(dd => { if (dd.style.display === 'flex' && dd.place) dd.place(); dd.fit(); }));
     const titleText = getTitleText();
     const isEpisodes = location.pathname.includes('/episodes');
     const isTvSeries = titleText.includes('TV Series') || titleText.includes('TV Mini Series');
