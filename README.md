@@ -91,10 +91,6 @@ Open the [Whisper Subtitles page](https://myst1cx.github.io/IMDb-Watch-Download-
 4. Select the spoken language, enable **Save subtitles in the same folder**, and start.
 5. Move the `.srt` file next to your video.
 
-## Other scripts
-
-The [`other-imdb-scripts`](other-imdb-scripts) folder contains smaller IMDb userscripts.
-
 ## Credits
 
 Original script by [mrrobot](https://greasyfork.org/en/users/1083784-mrrobot), forked by Myst1cX. Released under the [MIT License](LICENSE).
