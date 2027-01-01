@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         IMDb Watch, Download & Subtitles (Fork)
 // @namespace    https://www.imdb.com/
-// @version      3.0.22.fork
+// @version      3.0.23.fork
 // @description  Watch, Download and Subtitle buttons on IMDb title pages.
 // @icon         https://raw.githubusercontent.com/Myst1cX/IMDb-Watch-Download-Subtitles/main/logo/imdb-watch-logo.png
 // @author       https://greasyfork.org/en/users/1083784-mrrobot, Myst1cX (fork)
@@ -64,6 +64,7 @@
 // d. An episode's own page now uses the series id, season and episode for Watch, Download and Subs.
 //
 // Subtitles
+// G. The coloured "Episode guide (Watch)" link on a series page is reapplied whenever IMDb redraws it.
 // e. Subs offers three choices: Wyzie, OpenSubtitles (no key; a language picker with the number of subtitles per language, and download buttons) and Whisper.
 // f. Wyzie uses your own API key instead of a built-in one. The key is masked, can be shown, changed or
 //    removed, and is stored by the userscript manager. A "Source" list marks each source Free or Pro and shows only
@@ -3094,7 +3095,8 @@
   }
   function styleEpisodeGuide() {
     const link = document.querySelector('a[href*="/episodes"]');
-    if (!link || link.dataset.wbStyled) return;
+    // Checked by what the link shows now, because IMDb can redraw its contents and keep the same element.
+    if (!link || (link.textContent === 'Episode guide (Watch)' && link.style.backgroundColor)) return;
     link.textContent = 'Episode guide (Watch)';
     Object.assign(link.style, {
       display: 'inline-block', padding: '8px 12px',
@@ -3102,7 +3104,6 @@
       background: '#125784', color: '#bad8eb',
       fontWeight: 'bold', borderRadius: '6px', textDecoration: 'none'
     });
-    link.dataset.wbStyled = 'true';
   }
   function addMovieWatchButton() {
     if (document.getElementById('watch-main-btn')) return;
@@ -3214,6 +3215,7 @@
       }).observe(document.body, { childList: true, subtree: true });
     } else if (isTvSeries) {
       styleEpisodeGuide();
+      new MutationObserver(styleEpisodeGuide).observe(document.body, { childList: true, subtree: true });
     } else {
       addMovieWatchButton();
       addMovieDownloadButton();
